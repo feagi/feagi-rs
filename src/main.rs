@@ -25,10 +25,7 @@ use std::sync::{Arc, Mutex};
 use tracing::{debug, error, info, warn};
 
 use feagi::network_provider::FeagiNetworkConnectionInfoProvider;
-use feagi_agent::command_and_control::agent_embodiment_configuration_message::AgentEmbodimentConfigurationMessage;
-use feagi_agent::command_and_control::FeagiMessage;
 use feagi_api::common::agent_registration::{
-    auto_create_cortical_areas_from_device_registrations,
     derive_motor_cortical_ids_from_device_registrations,
     derive_sensory_cortical_ids_from_device_registrations,
 };
@@ -703,52 +700,9 @@ async fn main() -> Result<()> {
                             "📨 Received message from session {:?}: {:?}",
                             session_id, message
                         );
-                        // Keep "auto_create before response" ordering for AgentConfiguration,
-                        // but release agent_handler lock while running expensive auto_create work.
-                        let pre_response_device_regs = if let FeagiMessage::AgentConfiguration(
-                            AgentEmbodimentConfigurationMessage::AgentConfigurationDetails(
-                                device_def,
-                            ),
-                        ) = &message
-                        {
-                            Some(serde_json::to_value(device_def).unwrap_or_else(|_| {
-                                tracing::warn!(
-                                    target: "feagi-rs",
-                                    "Failed to serialize AgentConfigurationDetails to JSON"
-                                );
-                                serde_json::Value::Object(serde_json::Map::new())
-                            }))
-                        } else {
-                            None
-                        };
-
-                        if let Some(device_regs) = pre_response_device_regs.as_ref() {
-                            drop(handler_guard);
-                            log_smart_imu_io_auto_hints(
-                                device_regs,
-                                "before AgentConfiguration auto_create",
-                            );
-                            match clone_api_state_for_auto_create(&api_state_holder) {
-                                Some(api) => {
-                                    info!(
-                                        "[MOTOR-REG] Running auto_create before AgentConfiguration response"
-                                    );
-                                    rt_handle.block_on(
-                                        auto_create_cortical_areas_from_device_registrations(
-                                            api.as_ref(),
-                                            device_regs,
-                                        ),
-                                    );
-                                }
-                                None => {
-                                    warn!(
-                                        "[MOTOR-REG] ApiState not yet available (genome may still be loading); \
-                                         auto_create deferred to Pass 2"
-                                    );
-                                }
-                            }
-                            handler_guard = agent_handler_for_loop.lock().unwrap();
-                        }
+                        // AgentConfigurationDetails never reaches this point: the handler stores
+                        // it, answers HeartBeat itself and queues it (drained below), so the
+                        // configuration result is sent from the queued pass.
                         match handler_guard.send_message_to_agent(session_id, message, 0) {
                             Ok(()) => {
                                 info!("✅ Sent response to session {:?}", session_id);
@@ -774,11 +728,24 @@ async fn main() -> Result<()> {
                                 "[MOTOR-REG] Processing queued AgentConfiguration for session {}",
                                 session_id.to_base64()
                             );
-                            rt_handle.block_on(
-                                auto_create_cortical_areas_from_device_registrations(
+                            log_smart_imu_io_auto_hints(
+                                device_regs,
+                                "queued AgentConfiguration auto_create",
+                            );
+                            // Tell the session the result (Accepted or Refused), if it declared
+                            // `io_index_assignment`; others get nothing.
+                            let result = rt_handle.block_on(
+                                feagi::components::reconcile_session_registrations(
                                     api.as_ref(),
+                                    &agent_handler_for_loop,
+                                    *session_id,
                                     device_regs,
                                 ),
+                            );
+                            feagi::components::send_reconcile_result_to_session(
+                                &agent_handler_for_loop,
+                                *session_id,
+                                result,
                             );
                         }
                     } else {
@@ -811,22 +778,23 @@ async fn main() -> Result<()> {
                 let mut stale_motor: Vec<AgentID> = Vec::new();
                 let mut stale_viz: Vec<AgentID> = Vec::new();
                 let mut device_regs_to_auto_create: Vec<(
+                    AgentID,
                     feagi_agent::AgentDescriptor,
                     serde_json::Value,
                 )> = Vec::new();
 
                 let mut registration_snapshot: Vec<AgentRegistrationRow> = Vec::new();
+                let gated_sessions: HashSet<AgentID>;
 
                 {
                     let handler_guard = agent_handler_for_loop.lock().unwrap();
+                    gated_sessions = handler_guard.gated_session_ids();
                     let registered_agents = handler_guard.get_all_registered_agents();
                     registration_snapshot.reserve(registered_agents.len());
                     for (session_id, (agent_descriptor, capabilities)) in registered_agents.iter() {
+                        // Identity store first, legacy descriptor store second, session last.
                         let device_regs = handler_guard
-                            .get_device_registrations_by_descriptor(agent_descriptor)
-                            .or_else(|| {
-                                handler_guard.get_device_registrations_by_agent(*session_id)
-                            })
+                            .device_registrations_for_session(*session_id)
                             .cloned();
                         let viz_registration =
                             handler_guard.get_visualization_info_for_agent(*session_id);
@@ -866,6 +834,13 @@ async fn main() -> Result<()> {
                     let motor_guard = known_motor_sessions.lock().unwrap();
                     for sid in motor_guard.difference(&current_sessions) {
                         stale_motor.push(*sid);
+                    }
+                    // A gated session (refused, or awaiting its assignment ack) keeps no motor
+                    // subscription.
+                    for sid in motor_guard.intersection(&gated_sessions) {
+                        if !stale_motor.contains(sid) {
+                            stale_motor.push(*sid);
+                        }
                     }
                 }
                 {
@@ -940,8 +915,11 @@ async fn main() -> Result<()> {
                             }
                         };
                         if needs_auto_create {
-                            device_regs_to_auto_create
-                                .push((agent_descriptor.clone(), device_regs.clone()));
+                            device_regs_to_auto_create.push((
+                                *session_id,
+                                agent_descriptor.clone(),
+                                device_regs.clone(),
+                            ));
                         }
                     }
 
@@ -986,6 +964,10 @@ async fn main() -> Result<()> {
                     {
                         if !capabilities.contains(&feagi_agent::AgentCapabilities::ReceiveMotorData)
                         {
+                            continue;
+                        }
+                        // A gated session gets no motor subscription.
+                        if gated_sessions.contains(session_id) {
                             continue;
                         }
 
@@ -1083,10 +1065,35 @@ async fn main() -> Result<()> {
                             "[MOTOR-REG] Invoking auto_create for {} device_registration(s)",
                             device_regs_to_auto_create.len()
                         );
-                        for (descriptor, device_regs) in &device_regs_to_auto_create {
+                        for (session_id, descriptor, stored_regs) in &device_regs_to_auto_create {
+                            // The reconcile input is what the agent declared (local unit
+                            // indexes); the stored blob holds the assigned ones.
+                            let declared_regs = agent_handler_for_loop
+                                .lock()
+                                .unwrap()
+                                .declared_registrations_for_session(*session_id)
+                                .cloned()
+                                .unwrap_or_else(|| stored_regs.clone());
+                            let reconcile_result = rt_handle.block_on(
+                                feagi::components::reconcile_session_registrations(
+                                    api.as_ref(),
+                                    &agent_handler_for_loop,
+                                    *session_id,
+                                    &declared_regs,
+                                ),
+                            );
+                            // Areas now sit at the assigned indexes: derive the expected ids from
+                            // the rewritten stored blob.
+                            let device_regs = agent_handler_for_loop
+                                .lock()
+                                .unwrap()
+                                .device_registrations_for_session(*session_id)
+                                .cloned()
+                                .unwrap_or_else(|| stored_regs.clone());
                             let mut expected_ids: HashSet<String> = HashSet::new();
                             let mut derivation_failed = false;
-                            match derive_motor_cortical_ids_from_device_registrations(device_regs) {
+                            match derive_motor_cortical_ids_from_device_registrations(&device_regs)
+                            {
                                 Ok(ids) => expected_ids.extend(ids),
                                 Err(e) => {
                                     derivation_failed = true;
@@ -1096,8 +1103,9 @@ async fn main() -> Result<()> {
                                     );
                                 }
                             }
-                            match derive_sensory_cortical_ids_from_device_registrations(device_regs)
-                            {
+                            match derive_sensory_cortical_ids_from_device_registrations(
+                                &device_regs,
+                            ) {
                                 Ok(ids) => expected_ids.extend(ids),
                                 Err(e) => {
                                     derivation_failed = true;
@@ -1107,12 +1115,26 @@ async fn main() -> Result<()> {
                                     );
                                 }
                             }
-                            rt_handle.block_on(
-                                auto_create_cortical_areas_from_device_registrations(
-                                    api.as_ref(),
-                                    device_regs,
-                                ),
-                            );
+                            // A refusal is reported once (while newly refused); an accepted result
+                            // is sent below, once the areas are complete. Sessions without
+                            // `io_index_assignment` get neither.
+                            let accepted_result = match reconcile_result {
+                                feagi::components::SessionReconcile::Refused {
+                                    newly_refused: false,
+                                    ..
+                                } => None,
+                                refused @ feagi::components::SessionReconcile::Refused {
+                                    ..
+                                } => {
+                                    feagi::components::send_reconcile_result_to_session(
+                                        &agent_handler_for_loop,
+                                        *session_id,
+                                        refused,
+                                    );
+                                    None
+                                }
+                                applied => Some(applied),
+                            };
                             // Mark as completed only after expected motor cortical IDs exist.
                             // This avoids false-positive completion when initial payload/state
                             // causes auto_create to no-op.
@@ -1124,6 +1146,13 @@ async fn main() -> Result<()> {
                             };
                             // An empty expected set is complete: the registration names no areas.
                             if !derivation_failed && missing_ids.is_empty() {
+                                if let Some(result) = accepted_result {
+                                    feagi::components::send_reconcile_result_to_session(
+                                        &agent_handler_for_loop,
+                                        *session_id,
+                                        result,
+                                    );
+                                }
                                 auto_created_descriptors
                                     .lock()
                                     .unwrap()
@@ -1226,6 +1255,15 @@ async fn main() -> Result<()> {
                 // Fire-and-forget: spawn registration tasks so polling loop never blocks.
                 // Command/control polling stays responsive for hundreds of concurrent agents.
                 for (session_id, agent_id_for_motor, motor_cortical_ids_for_task) in pending_motor {
+                    // Refused or gated by the auto-create pass above in this same cycle: no
+                    // subscription.
+                    if agent_handler_for_loop
+                        .lock()
+                        .unwrap()
+                        .is_session_gated(session_id)
+                    {
+                        continue;
+                    }
                     let runtime_svc = runtime_service_for_polling.clone();
                     let sessions = Arc::clone(&known_motor_sessions);
                     let subscriptions = Arc::clone(&known_motor_subscriptions);
@@ -1885,11 +1923,7 @@ async fn initialize_components(
         info!("║     • STDP synaptic plasticity: ENABLED                       ║");
         info!("║     • Background processing thread: ACTIVE                    ║");
         info!("╚═══════════════════════════════════════════════════════════════╝");
-        (
-            Some(executor),
-            Some(cache),
-            plasticity_service,
-        )
+        (Some(executor), Some(cache), plasticity_service)
     };
 
     #[cfg(not(feature = "plasticity"))]
@@ -2101,6 +2135,8 @@ async fn start_services(
     let connectome_service = recorded.connectome;
     let change_ledger = recorded.ledger;
     info!("    ✓ Genome change ledger enabled");
+    // Set the IO plate reservation scope now: before the API starts and before any genome load.
+    feagi::components::apply_io_plate_scope(config, connectome_service.as_ref()).await;
     let analytics_service = Arc::new(AnalyticsServiceImpl::new(
         Arc::clone(&components.connectome_manager),
         Some(Arc::clone(&components.burst_runner)),

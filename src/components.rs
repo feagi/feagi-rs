@@ -94,6 +94,8 @@ pub async fn initialize_components(config: &FeagiConfig) -> Result<FeagiComponen
     info!("  Initializing ConnectomeManager...");
     let manager = ConnectomeManager::instance();
     manager.write().set_npu(Arc::clone(&npu));
+    // Library mode has no binary startup: set the IO plate scope before any genome can load.
+    apply_io_plate_scope_to_manager(config, &manager);
     info!("    ✓ ConnectomeManager initialized");
 
     // Initialize Agent Handler (new architecture)
@@ -459,6 +461,303 @@ pub async fn initialize_components(config: &FeagiConfig) -> Result<FeagiComponen
     })
 }
 
+/// Where the IO plate reservation scope of this process came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IoPlateScopeSource {
+    /// `agent.io_plate_reservation_scope` (config file or environment).
+    Configured,
+    /// The persisted installation id under `system.data_dir`.
+    InstallationId,
+    /// Neither was available: every reservation fails open to Unassigned.
+    None,
+}
+
+/// Decide the reservation scope: configured scope, else installation id, else none.
+pub fn decide_io_plate_scope(config: &FeagiConfig) -> (Option<String>, IoPlateScopeSource) {
+    let configured = config
+        .agent
+        .io_plate_reservation_scope
+        .as_ref()
+        .is_some_and(|s| !s.trim().is_empty());
+    match feagi_config::resolve_io_plate_reservation_scope(config) {
+        Some(scope) if configured => (Some(scope), IoPlateScopeSource::Configured),
+        Some(scope) => (Some(scope), IoPlateScopeSource::InstallationId),
+        None => (None, IoPlateScopeSource::None),
+    }
+}
+
+/// Resolve the current IO plate reservation scope and set it on the connectome service.
+///
+/// Startup calls this once the connectome service exists and before any genome is loaded, so a
+/// reload keeps the plates of this scope and drops the rest. Logs the source (never a path
+/// beyond the data dir); one warning when no scope is available.
+pub async fn apply_io_plate_scope(
+    config: &FeagiConfig,
+    connectome_service: &dyn ConnectomeService,
+) -> IoPlateScopeSource {
+    let (scope, source) = decide_io_plate_scope(config);
+    log_io_plate_scope_source(config, source);
+    if let Err(error) = connectome_service
+        .set_io_plate_reservation_scope(scope)
+        .await
+    {
+        warn!("Could not set the IO plate reservation scope: {error}");
+    }
+    source
+}
+
+/// Library-mode variant of [`apply_io_plate_scope`]: sets the scope directly on the connectome
+/// manager. `initialize_components` calls it, so the scope is set before any genome load in a
+/// process that embeds FEAGI without the binary's startup.
+pub fn apply_io_plate_scope_to_manager(
+    config: &FeagiConfig,
+    manager: &Arc<RwLock<ConnectomeManager>>,
+) -> IoPlateScopeSource {
+    let (scope, source) = decide_io_plate_scope(config);
+    log_io_plate_scope_source(config, source);
+    manager.write().set_io_plate_scope(scope);
+    source
+}
+
+fn log_io_plate_scope_source(config: &FeagiConfig, source: IoPlateScopeSource) {
+    match source {
+        IoPlateScopeSource::Configured => {
+            info!("IO plate reservation scope: configured (agent.io_plate_reservation_scope)")
+        }
+        IoPlateScopeSource::InstallationId => info!(
+            "IO plate reservation scope: installation id stored in {}",
+            config.system.data_dir.display()
+        ),
+        IoPlateScopeSource::None => warn!(
+            "IO plate reservation scope unavailable (none configured and the installation id in {} could not be read or written); IO plate reservations will not survive a genome reload",
+            config.system.data_dir.display()
+        ),
+    }
+}
+
+/// Wire message and handler summary for a refused device registration.
+///
+/// IO plate clashes carry their owner; dimension conflicts are listed without one. The code is
+/// the same stable code the REST refusal uses.
+pub fn refusal_to_agent_message(
+    refusal: &feagi_api::common::agent_registration::RegistrationRefusal,
+) -> (
+    feagi_agent::command_and_control::FeagiMessage,
+    feagi_agent::server::SessionRefusalSummary,
+) {
+    use feagi_agent::command_and_control::agent_embodiment_configuration_message::{
+        AgentEmbodimentConfigurationMessage, ConfigurationClash,
+    };
+    let error_code = feagi_api::common::agent_registration::registration_refusal_error(refusal)
+        .error_code
+        .unwrap_or_else(|| "registration_refused".to_string());
+    let mut clashes: Vec<ConfigurationClash> = refusal
+        .clashes
+        .iter()
+        .map(|c| ConfigurationClash {
+            cortical_id: c.cortical_id.clone(),
+            friendly_name: c.name.clone(),
+            owner_agent_uuid: Some(c.owner_agent_uuid.clone()),
+            owner_label: Some(c.owner_label.clone()),
+        })
+        .collect();
+    clashes.extend(
+        refusal
+            .dimension_conflicts
+            .iter()
+            .map(|d| ConfigurationClash {
+                cortical_id: d.cortical_id.clone(),
+                friendly_name: d.name.clone(),
+                owner_agent_uuid: None,
+                owner_label: None,
+            }),
+    );
+    // A unit that found no free unit index: no area exists yet, so the cortical id and owner
+    // stay empty and the name says which device failed (`direction/unit`).
+    clashes.extend(refusal.exhausted.iter().map(|e| ConfigurationClash {
+        cortical_id: String::new(),
+        friendly_name: format!("{}/{}", e.direction, e.unit),
+        owner_agent_uuid: None,
+        owner_label: None,
+    }));
+    let summary = feagi_agent::server::SessionRefusalSummary {
+        error_code: error_code.clone(),
+        clash_count: clashes.len(),
+    };
+    let message = feagi_agent::command_and_control::FeagiMessage::AgentConfiguration(
+        AgentEmbodimentConfigurationMessage::ConfigurationRefused {
+            error_code,
+            clashes,
+        },
+    );
+    (message, summary)
+}
+
+/// What registering one session's device configuration did.
+pub enum SessionReconcile {
+    /// Applied; any earlier refusal of this session is cleared.
+    Applied {
+        /// `ConfigurationAccepted` for the session: the unit indexes assigned to the units
+        /// this configuration declared (empty for a session without a permanent id).
+        message: Box<feagi_agent::command_and_control::FeagiMessage>,
+    },
+    /// Refused, nothing changed; the session is marked refused in the handler.
+    Refused {
+        /// `ConfigurationRefused` for the session.
+        message: Box<feagi_agent::command_and_control::FeagiMessage>,
+        /// `false` when the session was already marked with the same refusal.
+        newly_refused: bool,
+    },
+}
+
+/// `ConfigurationAccepted` for an accepted registration: the plate's assigned indexes, limited
+/// to the units this configuration declared (`device_registrations` is the DECLARED blob), with
+/// their digest.
+pub fn accepted_to_agent_message(
+    outcome: &feagi_api::common::agent_registration::RegistrationOutcome,
+    device_registrations: &serde_json::Value,
+) -> feagi_agent::command_and_control::FeagiMessage {
+    use feagi_agent::command_and_control::agent_embodiment_configuration_message::AgentEmbodimentConfigurationMessage;
+    let (_, assignments) = feagi_api::common::agent_registration::assigned_registrations(
+        device_registrations,
+        outcome,
+    );
+    feagi_agent::command_and_control::FeagiMessage::AgentConfiguration(
+        AgentEmbodimentConfigurationMessage::accepted(assignments, outcome.notices.clone()),
+    )
+}
+
+/// Send the result of a reconcile to the session, only when it declared
+/// `io_index_assignment`. A session that did not gets nothing (an older client cannot decode
+/// the message); a refusal still blocks it (the handler's refused flag is already set).
+/// Returns whether a message was sent. Takes the handler lock briefly.
+pub fn send_reconcile_result_to_session(
+    handler: &Mutex<FeagiAgentHandler>,
+    session_id: AgentID,
+    result: SessionReconcile,
+) -> bool {
+    let message = match result {
+        SessionReconcile::Applied { message } => *message,
+        SessionReconcile::Refused { message, .. } => *message,
+    };
+    match handler
+        .lock()
+        .unwrap()
+        .send_configuration_result_to_agent(session_id, message)
+    {
+        Ok(sent) => sent,
+        Err(e) => {
+            warn!(
+                "[MOTOR-REG] Could not send the configuration result to session {}: {:?}",
+                session_id.to_base64(),
+                e
+            );
+            false
+        }
+    }
+}
+
+/// Register one session's device configuration through its own identity.
+///
+/// `device_registrations` is the DECLARED blob (local unit indexes), never the stored one: the
+/// stored one carries assigned indexes once reconciled (use
+/// `FeagiAgentHandler::declared_registrations_for_session`).
+///
+/// A session with a permanent id that declared `io_index_assignment` goes through
+/// `reconcile_device_registrations_for_agent` with the descriptor's agent name as plate label;
+/// any other session (including a UUID session without the feature) is reconciled as a legacy
+/// agent (`FeagiAgentHandler::reconcile_identity_for_session`). On success the handler rewrites
+/// the session's stored registrations to the assigned indexes and gates the session until the
+/// agent confirms them when an index changed; on refusal it marks the session refused (one
+/// warning per new refusal). Call without holding the handler lock.
+pub async fn reconcile_session_registrations(
+    api: &ApiState,
+    handler: &Mutex<FeagiAgentHandler>,
+    session_id: AgentID,
+    device_registrations: &serde_json::Value,
+) -> SessionReconcile {
+    let (identity, label) = {
+        let mut guard = handler.lock().unwrap();
+        let label = guard
+            .get_all_registered_agents()
+            .get(&session_id)
+            .map(|(descriptor, _)| descriptor.agent_name().to_string())
+            .unwrap_or_default();
+        (guard.reconcile_identity_for_session(session_id), label)
+    };
+    let result = match identity {
+        Some(identity) => {
+            feagi_api::common::agent_registration::reconcile_device_registrations_for_agent(
+                api,
+                &identity,
+                &label,
+                device_registrations,
+            )
+            .await
+            .map(|outcome| {
+                let applied = feagi_api::common::agent_registration::assigned_registrations(
+                    device_registrations,
+                    &outcome,
+                );
+                (
+                    accepted_to_agent_message(&outcome, device_registrations),
+                    Some(applied),
+                )
+            })
+        }
+        None => {
+            feagi_api::common::agent_registration::auto_create_cortical_areas_from_device_registrations(
+                api,
+                device_registrations,
+            )
+            .await;
+            Ok((
+                accepted_to_agent_message(
+                    &feagi_api::common::agent_registration::RegistrationOutcome::default(),
+                    device_registrations,
+                ),
+                None,
+            ))
+        }
+    };
+    match result {
+        Ok((message, applied)) => {
+            let mut guard = handler.lock().unwrap();
+            match applied {
+                Some((assigned, assignments)) => {
+                    guard.record_reconcile_success(session_id, assigned, &assignments);
+                }
+                None => {
+                    guard.clear_session_refused(session_id);
+                }
+            }
+            drop(guard);
+            SessionReconcile::Applied {
+                message: Box::new(message),
+            }
+        }
+        Err(refusal) => {
+            let (message, summary) = refusal_to_agent_message(&refusal);
+            let newly_refused = handler
+                .lock()
+                .unwrap()
+                .mark_session_refused(session_id, summary.clone());
+            if newly_refused {
+                warn!(
+                    "[MOTOR-REG] Device configuration of session {} refused ({}, {} area(s)); its sensory data is dropped and it gets no motor subscription until a configuration is accepted",
+                    session_id.to_base64(),
+                    summary.error_code,
+                    summary.clash_count
+                );
+            }
+            SessionReconcile::Refused {
+                message: Box::new(message),
+                newly_refused,
+            }
+        }
+    }
+}
+
 /// Change ledger limits from the `[genome]` configuration section.
 pub fn change_ledger_config(
     genome: &feagi_config::GenomeConfig,
@@ -716,4 +1015,172 @@ pub async fn load_genome_with_agent_handler(
     info!("    [GENOME-LOAD] ⚠ Agent handler notification not yet implemented");
 
     Ok(())
+}
+
+#[cfg(test)]
+mod io_plate_scope_startup_tests {
+    use super::*;
+    use feagi_npu_burst_engine::backend::CPUBackend;
+    use feagi_npu_burst_engine::{DynamicNPU, RustNPU, TracingMutex};
+    use feagi_npu_runtime::StdRuntime;
+
+    fn config_in(dir: &std::path::Path, configured: Option<&str>) -> FeagiConfig {
+        let mut c = FeagiConfig::default();
+        c.system.data_dir = dir.to_path_buf();
+        c.agent.io_plate_reservation_scope = configured.map(str::to_string);
+        c
+    }
+
+    fn service() -> ConnectomeServiceImpl {
+        let npu = Arc::new(TracingMutex::new(
+            DynamicNPU::F32(RustNPU::new(StdRuntime, CPUBackend::new(), 1_000, 1_000, 10).unwrap()),
+            "ScopeStartupNPU",
+        ));
+        let manager = Arc::new(RwLock::new(ConnectomeManager::new_for_testing_with_npu(
+            npu,
+        )));
+        ConnectomeServiceImpl::new(manager, Arc::new(RwLock::new(None)))
+    }
+
+    #[test]
+    fn library_start_sets_scope_on_the_manager_before_any_genome_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let npu = Arc::new(TracingMutex::new(
+            DynamicNPU::F32(RustNPU::new(StdRuntime, CPUBackend::new(), 1_000, 1_000, 10).unwrap()),
+            "LibScopeNPU",
+        ));
+        let manager = Arc::new(RwLock::new(ConnectomeManager::new_for_testing_with_npu(
+            npu,
+        )));
+        assert_eq!(manager.read().io_plate_scope(), None);
+        let source =
+            apply_io_plate_scope_to_manager(&config_in(dir.path(), Some("fleet-7")), &manager);
+        assert_eq!(source, IoPlateScopeSource::Configured);
+        assert_eq!(manager.read().io_plate_scope().as_deref(), Some("fleet-7"));
+    }
+
+    #[test]
+    fn configured_beats_installation_id_beats_none() {
+        let dir = tempfile::tempdir().unwrap();
+        let (scope, source) = decide_io_plate_scope(&config_in(dir.path(), Some("fleet-7")));
+        assert_eq!(
+            (scope.as_deref(), source),
+            (Some("fleet-7"), IoPlateScopeSource::Configured)
+        );
+        // Blank configured value does not count as configured.
+        let (scope, source) = decide_io_plate_scope(&config_in(dir.path(), Some("  ")));
+        assert_eq!(source, IoPlateScopeSource::InstallationId);
+        assert!(scope.is_some());
+        let (_, source) = decide_io_plate_scope(&config_in(std::path::Path::new(""), None));
+        assert_eq!(source, IoPlateScopeSource::None);
+    }
+
+    #[tokio::test]
+    async fn scope_is_set_on_the_live_service_before_anything_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let svc = service();
+        assert_eq!(svc.get_io_plate_reservation_scope().await.unwrap(), None);
+        let source = apply_io_plate_scope(&config_in(dir.path(), Some("fleet-7")), &svc).await;
+        assert_eq!(source, IoPlateScopeSource::Configured);
+        assert_eq!(
+            svc.get_io_plate_reservation_scope()
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("fleet-7")
+        );
+        // Installation id: stable across two startups of the same data dir.
+        let svc2 = service();
+        let cfg = config_in(dir.path(), None);
+        assert_eq!(
+            apply_io_plate_scope(&cfg, &svc2).await,
+            IoPlateScopeSource::InstallationId
+        );
+        let first = svc2.get_io_plate_reservation_scope().await.unwrap();
+        let svc3 = service();
+        apply_io_plate_scope(&cfg, &svc3).await;
+        assert_eq!(svc3.get_io_plate_reservation_scope().await.unwrap(), first);
+        // None: scope stays unset.
+        let svc4 = service();
+        let none = apply_io_plate_scope(&config_in(std::path::Path::new(""), None), &svc4).await;
+        assert_eq!(none, IoPlateScopeSource::None);
+        assert_eq!(svc4.get_io_plate_reservation_scope().await.unwrap(), None);
+    }
+
+    #[test]
+    fn accepted_message_carries_only_declared_units_of_the_plate_map() {
+        use feagi_api::common::agent_registration::RegistrationOutcome;
+        let mut outcome = RegistrationOutcome::default();
+        outcome.index_map.insert("output/Servo/0".to_string(), 3);
+        outcome.index_map.insert("output/Servo/1".to_string(), 4);
+        outcome.notices.push("note".to_string());
+        // Declares only Servo local index 0.
+        let declared = serde_json::json!({
+            "output_units_and_decoder_properties": {
+                "Servo": [[{"cortical_unit_index": 0}, {}]]
+            }
+        });
+        let json = serde_json::to_value(accepted_to_agent_message(&outcome, &declared)).unwrap();
+        let body = &json["agent_configuration"]["ConfigurationAccepted"];
+        assert_eq!(body["assignments"].as_array().unwrap().len(), 1);
+        assert_eq!(body["assignments"][0]["unit"], "Servo");
+        assert_eq!(body["assignments"][0]["local_index"], 0);
+        assert_eq!(body["assignments"][0]["assigned_index"], 3);
+        assert_eq!(body["notices"][0], "note");
+        // The digest is the shared function's value over the sent list.
+        let sent: Vec<feagi_agent::command_and_control::agent_embodiment_configuration_message::IoIndexAssignment> =
+            serde_json::from_value(body["assignments"].clone()).unwrap();
+        assert_eq!(
+            body["assignment_digest"],
+            feagi_agent::command_and_control::agent_embodiment_configuration_message::assignment_digest(&sent)
+        );
+    }
+
+    #[test]
+    fn refusal_message_lists_clashes_with_owner_and_summary_matches() {
+        use feagi_api::common::agent_registration::{IoPlateClash, RegistrationRefusal};
+        let refusal = RegistrationRefusal {
+            clashes: vec![IoPlateClash {
+                cortical_id: "abc".to_string(),
+                name: "Input A".to_string(),
+                owner_agent_uuid: "0190a0b0-0000-7000-8000-000000000001".to_string(),
+                owner_label: "agent-one".to_string(),
+                plate_id: "p".to_string(),
+            }],
+            dimension_conflicts: vec![],
+            exhausted: vec![],
+        };
+        let (message, summary) = refusal_to_agent_message(&refusal);
+        assert_eq!(summary.error_code, "io_area_assigned_to_other_agent");
+        assert_eq!(summary.clash_count, 1);
+        let json = serde_json::to_value(&message).unwrap();
+        let body = &json["agent_configuration"]["ConfigurationRefused"];
+        assert_eq!(body["clashes"][0]["friendly_name"], "Input A");
+        assert_eq!(body["clashes"][0]["owner_label"], "agent-one");
+    }
+
+    #[test]
+    fn exhaustion_refusal_names_the_unit_and_round_trips() {
+        use feagi_agent::command_and_control::FeagiMessage;
+        use feagi_api::common::agent_registration::{IoIndexExhausted, RegistrationRefusal};
+        let refusal = RegistrationRefusal {
+            clashes: vec![],
+            dimension_conflicts: vec![],
+            exhausted: vec![IoIndexExhausted {
+                direction: "output".to_string(),
+                unit: "Servo".to_string(),
+                max_index: u16::MAX,
+            }],
+        };
+        let (message, summary) = refusal_to_agent_message(&refusal);
+        assert_eq!(summary.error_code, "io_unit_indexes_exhausted");
+        assert_eq!(summary.clash_count, 1);
+        let json = serde_json::to_value(&message).unwrap();
+        let body = &json["agent_configuration"]["ConfigurationRefused"];
+        assert_eq!(body["clashes"][0]["friendly_name"], "output/Servo");
+        assert_eq!(body["clashes"][0]["cortical_id"], "");
+        assert!(body["clashes"][0]["owner_agent_uuid"].is_null());
+        let back: FeagiMessage = serde_json::from_value(json).unwrap();
+        assert_eq!(back, message);
+    }
 }
