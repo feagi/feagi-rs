@@ -845,7 +845,9 @@ jobs:
           echo "📦 Installing sccache to speed up Rust builds..."
           SCCACHE_VERSION="0.12.0"
           curl -L "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-x86_64-pc-windows-msvc.zip" -o sccache.zip
-          unzip -q sccache.zip
+          # Git for Windows 2.56.1.windows.2 dropped unzip (image 20261207.335).
+          # Bash tar is GNU tar and cannot read zip. Windows bsdtar can.
+          "$SYSTEMROOT/System32/tar.exe" -xf sccache.zip
           
           # Create local bin directory
           mkdir -p "$HOME/.local/bin"
