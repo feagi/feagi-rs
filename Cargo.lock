@@ -1157,6 +1157,8 @@ dependencies = [
 [[package]]
 name = "feagi-agent"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8029ed24b6ef251fa4256547134ec66bf3ff12ab6d1edef1fd28d6c3d79f89fe"
 dependencies = [
  "base64 0.22.1",
  "feagi-io",
@@ -1174,6 +1176,8 @@ dependencies = [
 [[package]]
 name = "feagi-api"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dfc314aace42598ec130854363c1e16a902db4b376d2ce44401c265e2c70bf40"
 dependencies = [
  "async-trait",
  "axum",
@@ -1214,6 +1218,8 @@ dependencies = [
 [[package]]
 name = "feagi-brain-development"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "441bc29d3f5fa1575663517912d89c7a0760216007aa11c09daf190d892f7ce3"
 dependencies = [
  "ahash",
  "chrono",
@@ -1241,6 +1247,8 @@ dependencies = [
 [[package]]
 name = "feagi-config"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3401f4390259dcd21c1108f57ddb39578ba390120f32eafbd6f388e03229571"
 dependencies = [
  "serde",
  "thiserror 1.0.69",
@@ -1251,6 +1259,8 @@ dependencies = [
 [[package]]
 name = "feagi-dataset-contracts"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeb6a317e53082c2688a2cb28ce0b08bb4f1d9f21dc8fe2d5297324a217e2afc"
 dependencies = [
  "serde",
  "serde_json",
@@ -1259,6 +1269,8 @@ dependencies = [
 [[package]]
 name = "feagi-evolutionary"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3dfcd29ae1d6d227ec1b5fa2df5d62c72e7a024a29061c87187b9b5f25737fa4"
 dependencies = [
  "ahash",
  "bincode",
@@ -1282,6 +1294,8 @@ dependencies = [
 [[package]]
 name = "feagi-io"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72cab61423e13d87cca34eb8bb1a18b7c06d0f3ae650c9c374a8b10e5afdc8fa"
 dependencies = [
  "base64 0.22.1",
  "feagi-serialization",
@@ -1294,6 +1308,8 @@ dependencies = [
 [[package]]
 name = "feagi-npu-burst-engine"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8bcefcf1202c080a5bcffc5b7a12e562e50cd94af4adf72977904f636ee46ee7"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1320,6 +1336,8 @@ dependencies = [
 [[package]]
 name = "feagi-npu-neural"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0903f7d173a32a7ffef71e2eee953bfc6f555b56ae8145a462490ef68cea79a5"
 dependencies = [
  "ahash",
  "serde",
@@ -1330,6 +1348,8 @@ dependencies = [
 [[package]]
 name = "feagi-npu-plasticity"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30ded836bf2fc03efdf0579ac295d7da21d59505a0a9f762d017524fc543a5d0"
 dependencies = [
  "ahash",
  "feagi-npu-burst-engine",
@@ -1349,6 +1369,8 @@ dependencies = [
 [[package]]
 name = "feagi-npu-runtime"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dbce31b06d2ac36a07e00b06b7982ba5664d49c90f0b2cbb1bb62d9a2656357"
 dependencies = [
  "ahash",
  "feagi-npu-neural",
@@ -1359,6 +1381,8 @@ dependencies = [
 [[package]]
 name = "feagi-observability"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "786d566530950d88e69a2f2899f3d3ccd2da62d77615ef0b0bb3ff21adf0d9b6"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1413,6 +1437,8 @@ dependencies = [
 [[package]]
 name = "feagi-sensorimotor"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82cc7359a0f10f72941ce24d9b345c83e299d69b6c2e997b41bfca32d5df510b"
 dependencies = [
  "feagi-serialization",
  "feagi-structures",
@@ -1428,6 +1454,8 @@ dependencies = [
 [[package]]
 name = "feagi-serialization"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5f22525b05e4c3be21d990aef0897f29efd9a7eb6dbb02bf429eb3b92c8e556"
 dependencies = [
  "byteorder",
  "feagi-structures",
@@ -1438,6 +1466,8 @@ dependencies = [
 [[package]]
 name = "feagi-services"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "58934343d56e3fea06cfcda400dd075b8d88570073f1d1d5acb8d58de57dfedf"
 dependencies = [
  "ahash",
  "async-trait",
@@ -1465,6 +1495,8 @@ dependencies = [
 [[package]]
 name = "feagi-state-manager"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9653743e4de2aa0989029d3b39543645ade8e039bf5caa84a15863eb620feaa"
 dependencies = [
  "ahash",
  "atomic-polyfill",
@@ -1479,6 +1511,8 @@ dependencies = [
 [[package]]
 name = "feagi-structures"
 version = "0.0.72"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f9d70639e09da25088153c7d4e0ae718338468b1fbe3c55bc0b6efdfe101b7b7"
 dependencies = [
  "base64 0.22.1",
  "futures-channel",
