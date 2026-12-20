@@ -1,0 +1,5 @@
+# The Rust version of the new feagi-core. It matches `rust-version` in Cargo.toml and the same file in
+# feagi-core. Change them together.
+[toolchain]
+channel = "1.99"
+components = ["clippy", "rustfmt"]
