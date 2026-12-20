@@ -1,216 +1,141 @@
-# FEAGI Server (Rust)
+# FEAGI server
 
-The FEAGI Rust server is the main runtime for the Framework for Evolutionary Artificial General Intelligence. It runs the neural burst engine, exposes the HTTP API, and manages agent I/O transports.
+This program starts FEAGI, the Framework for Evolutionary Artificial General Intelligence. The brain, its REST API and
+its Zenoh network are in [`feagi-core`](https://github.com/feagi/feagi-core). This program reads the configuration and a
+genome, starts the core, writes the log to the console, and stops cleanly.
 
-This package is part of the FEAGI 2.0 monorepo. Core crates live under `../feagi-core/crates/` and are consumed from crates.io in `Cargo.toml`.
+## The `integration` branch
 
-## What this provides
+This branch runs the rewritten `feagi-core`. Compared with the released FEAGI, these parts wait for the core:
 
-- HTTP API for runtime control, genome I/O, and connectome management
-- Transport layer for sensory input, motor output, and visualization
-- Burst engine runtime (CPU by default, GPU optional)
-- Genome-driven brain development and agent registration
-- Configuration-driven runtime (TOML file with env and CLI overrides)
+- Sensors, motors and agents, and with them robots and controllers
+- Plasticity, memory and modulators
+- Connectomes, and loading or saving a genome over the REST API
 
-## Build and run
+ZMQ, the old WebSocket streams and shared memory are gone. Zenoh replaces them.
 
-### Prerequisites
+## Build
 
-- Rust toolchain (edition 2021; see `Cargo.toml`)
+You need [Rust](https://rustup.rs). The right version is installed by itself on the first build (`rust-toolchain.toml`).
 
-### Build from source
+The core is not on crates.io yet, so its source must be in a folder beside this one:
 
 ```bash
+git clone --branch integration https://github.com/feagi/feagi-core.git
+git clone --branch integration https://github.com/feagi/feagi-rs.git
 cd feagi-rs
 cargo build --release
 ```
 
-Binary output: `target/release/feagi`.
+The program is `target/release/feagi`.
 
-### Run
+## Run
 
 ```bash
-# Auto-discover configuration file
-feagi
-
-# Specify config path
-feagi --config /path/to/feagi_configuration.toml
-
-# Load a genome on startup
-feagi --genome /path/to/brain.genome
-
-# Restore a connectome on startup
-feagi --connectome /path/to/trained-brain.connectome
+feagi                                   # An empty brain
+feagi --genome brain.genome             # With a genome
+feagi --config my_configuration.toml    # With another configuration file
 ```
 
-Genome and connectome startup artifacts are mutually exclusive.
+Stop it with Ctrl+C.
 
-## CLI options
+[`scripts/`](scripts/README.md) has a script that builds and starts FEAGI in one step.
 
-The `feagi` binary is built when the `cli` feature is enabled (default).
+| What | Where, unless the configuration says otherwise |
+|---|---|
+| REST API | `http://127.0.0.1:8000` |
+| Its documentation, to read and try | `http://127.0.0.1:8000/swagger-ui/feagi-server.html` |
+| The same as an OpenAPI file | `http://127.0.0.1:8000/api-docs/openapi.json` |
+| Zenoh network, over WebSocket | `ws/127.0.0.1:7446` |
 
-| Option | Description |
-|--------|-------------|
-| `-f, --config <PATH>` | Config path (overrides search) |
-| `-g, --genome <PATH>` | Genome to load on startup |
-| `-c, --connectome <PATH>` | Connectome to restore on startup |
-| `--verbose` | Verbose logging |
-| `--api-port <PORT>` | Override API port |
-| `--burst-hz <HZ>` | Override burst frequency |
-| `--viz-transport <auto|websocket|shm>` | Override visualization transport policy |
-| `--precision <fp32|int8>` | Override NPU precision |
-| `--debug <CRATE>` | Enable per-crate debug (repeatable) |
-| `--debug-all` | Enable debug for all crates |
-| `--npu-trace` | Enable NPU trace logging |
-| `--npu-trace-synapse` | Enable synapse trace logging |
-| `--npu-trace-dynamics` | Enable dynamics trace logging |
-| `--npu-trace-src <NEURON_ID>` | Filter trace source neuron |
-| `--npu-trace-dst <NEURON_ID>` | Filter trace destination neuron |
-| `--npu-trace-neuron <NEURON_ID>` | Filter trace neuron |
+### Options
+
+| Option | Meaning |
+|---|---|
+| `-f`, `--config <FILE>` | The configuration file |
+| `-g`, `--genome <FILE>` | The genome to start with |
+| `--api-port <PORT>` | Another port for the REST API |
+| `-v`, `--verbose`, or `--debug-all` | Also log debug messages of all FEAGI crates |
+| `--debug <CRATE>` | Also log debug messages of one crate. Can be repeated |
+| `-h`, `--help` | Help |
+| `-V`, `--version` | Version |
+
+Some options of the released FEAGI can't work with the new core. `--connectome`, `--viz-transport`, `--precision int8`
+and all `--npu-trace` options are refused with the reason. `--burst-hz` has no effect, and the log says so.
+
+### Genomes
+
+A genome file ends in `.genome`. FEAGI opens two kinds:
+
+- **Files of the new core.**
+- **Files of the released FEAGI.** They are converted each time FEAGI starts, and the file itself is never changed. What
+  the new core can't do yet is left out, and the log says what and why.
 
 ## Configuration
 
-Configuration is loaded from `feagi_configuration.toml` with the following precedence:
+FEAGI needs a configuration file, [`feagi_configuration.toml`](feagi_configuration.toml). It explains every setting.
+FEAGI takes the first of these:
 
-1. CLI `--config` (explicit path)
-2. `FEAGI_CONFIG_PATH` environment variable
-3. Current directory `./feagi_configuration.toml`
-4. Parent directories (up to 5 levels)
+1. The file given with `--config`
+2. The file named in `FEAGI_CONFIG_PATH`
+3. `feagi_configuration.toml` in the current folder, or in one of the five folders above it
 
-Overrides are applied in this order: TOML file, environment variables, then CLI overrides.
+Files of the released FEAGI still work. The log lists every setting that has no effect any more.
 
-### Minimal configuration (defaults shown)
+| Environment variable | Meaning |
+|---|---|
+| `FEAGI_API_HOST` | `bind_host` and `advertised_host` of `[api]` |
+| `FEAGI_API_BIND_HOST`, `FEAGI_API_ADVERTISED_HOST`, `FEAGI_API_PORT` | The setting of the same name |
+| `RUST_LOG` | What to log, as a [filter](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html). Wins over the debug options |
+| `FEAGI_DEBUG` | Crate names separated by commas, or `all`. Like `--debug` |
 
-```toml
-[system]
-max_cores = 0
+An environment variable wins over the file, and `--api-port` wins over both.
 
-[api]
-host = "0.0.0.0"
-port = 8000
+**Security.** By default only programs on this computer can connect. There is no login. If you set a `bind_host` to
+`0.0.0.0`, everyone who can reach the computer can read and change the brain over the REST API, and watch it over Zenoh.
 
-[ports]
-zmq_req_rep_port = 5555
-zmq_pub_sub_port = 5556
-zmq_push_pull_port = 5557
-zmq_sensory_port = 5558
-zmq_visualization_port = 5562
-zmq_rest_port = 5563
-zmq_motor_port = 5564
+## For programs that start FEAGI
 
-[zmq]
-host = "0.0.0.0"
-enabled = true
+- The log goes to the standard output.
+- If FEAGI can't start or ends because of an error, one line that starts with `Error:` goes to the error output.
+- `GET /v1/system/health_check` answers with 200 once FEAGI runs. Its values are fixed for now, so "ready" doesn't mean
+  that a large genome is complete.
+- Ctrl+C and SIGTERM stop FEAGI cleanly, normally in a fraction of a second. After 5 seconds it ends by force.
 
-[neural]
-burst_engine_timestep = 0.1
-```
-
-The full schema is defined in `feagi-core/crates/feagi-config/src/types.rs`.
-
-## Environment overrides
-
-Supported variables (from `feagi-config`):
-
-| Variable | Maps to |
-|----------|---------|
-| `FEAGI_CONFIG_PATH` | Config file path |
-| `FEAGI_API_HOST` | `api.host` |
-| `FEAGI_API_PORT` | `api.port` |
-| `FEAGI_API_WORKERS` | `api.workers` |
-| `FEAGI_API_RELOAD` | `api.reload` |
-| `FEAGI_ZMQ_HOST` | `zmq.host` |
-| `FEAGI_DATA_DIR` | `system.data_dir` |
-| `FEAGI_MAX_CORES` | `system.max_cores` |
-| `FEAGI_LOG_LEVEL` | `system.log_level` |
-| `FEAGI_AGENT_DEFAULT_HOST` | `agents.default_host` |
-| `FEAGI_ZMQ_REQ_REP_PORT` | `ports.zmq_req_rep_port` |
-| `FEAGI_ZMQ_PUB_SUB_PORT` | `ports.zmq_pub_sub_port` |
-| `FEAGI_ZMQ_PUSH_PULL_PORT` | `ports.zmq_push_pull_port` |
-| `FEAGI_ZMQ_SENSORY_PORT` | `ports.zmq_sensory_port` |
-| `FEAGI_ZMQ_VISUALIZATION_PORT` | `ports.zmq_visualization_port` |
-| `FEAGI_ZMQ_REST_PORT` | `ports.zmq_rest_port` |
-| `FEAGI_ZMQ_MOTOR_PORT` | `ports.zmq_motor_port` |
-
-## Transports
-
-- ZMQ transport is available via the `zeromq` crate (pure Rust).
-- `feagi-io` defaults to ZMQ and UDP transports.
-- WebSocket transport is enabled in this binary via the `feagi-io` `websocket-transport` feature.
-
-## Genome autosave
-
-Autosaved genomes are written to `.genome/` in the working directory. This folder is ignored by git.
-
-## API documentation
-
-Swagger UI is served at:
-
-```
-http://<api-host>:<api-port>/swagger-ui/
-```
-
-## Development
-
-### Use local `feagi-core` crates
-
-For local development, you can override crates.io with local paths:
-
-```bash
-cp .cargo/config.toml.example .cargo/config.toml
-```
-
-To return to crates.io behavior:
-
-```bash
-rm .cargo/config.toml
-```
-
-### Tests and linting
-
-```bash
-cargo test
-cargo clippy
-cargo fmt --check
-```
+| Exit code | Meaning |
+|---|---|
+| 0 | Stopped as asked |
+| 1 | An error, or ended by force |
+| 2 | A wrong or refused option |
 
 ## Troubleshooting
 
-### Configuration not found
+| Message | What to do |
+|---|---|
+| `No feagi_configuration.toml in ...` | Give the file with `--config` |
+| `Cannot bind the REST API to ...: Address already in use` | Another program uses the port, often another FEAGI. Stop it, or use `--api-port` |
+| `Cannot bind Zenoh to ...: Address already in use` | Stop the other program, or change `port` in `[zenoh]` |
+| `Genome files must use the .genome extension` | Rename the file |
 
-```
-Error: Failed to load configuration
-```
+## Development
 
-Ensure `feagi_configuration.toml` exists in one of the search locations or set `FEAGI_CONFIG_PATH`.
-
-### Port already in use
-
-```
-Error: Failed to bind API server: Address already in use
-```
-
-Update the port in config or use `--api-port`.
-
-### ZMQ bind failure
-
-```
-Error: ZMQ bind failed
+```bash
+cargo test
+cargo clippy --all-targets
+cargo fmt --check
 ```
 
-Verify that the configured ports are available.
+The tests in `tests/` run the real program, each on its own ports.
 
-### Windows linking errors
-
-If you see `LNK1169` or `LNK2005`, ensure you are using the MSVC toolchain and do not mix MSYS2/MinGW libraries on `PATH`.
+`cargo build --no-default-features` leaves out opening genomes of the released FEAGI, and with it the old crates that do
+it.
 
 ## License
 
-Apache-2.0. See [LICENSE](../LICENSE).
+Apache-2.0
 
 ## Authors
 
 Neuraville Inc. <feagi@neuraville.com>
 
 Copyright 2025-2026 Neuraville Inc. All Rights Reserved.
-
