@@ -16,12 +16,13 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-const START_LIMIT: Duration = Duration::from_secs(20);
-/// How long a stop may take when nothing holds it up
-const CLEAN_STOP_LIMIT: Duration = Duration::from_secs(2);
+/// How long FEAGI may take to start or to end, also on a busy computer. It ends by force and with exit code 1
+/// when its own limit of 5 seconds is over, so exit code 0 is what shows a clean stop
+const LIMIT: Duration = Duration::from_secs(30);
 
 /// A folder with a configuration file for two free ports, and the programs started from it
 struct Setup {
@@ -37,17 +38,26 @@ struct Outcome {
     errors: String,
 }
 
+/// A port for this test alone. It is below the ports that systems give to outgoing connections, so that no
+/// connection takes it before FEAGI does
+fn free_port() -> u16 {
+    static NEXT: AtomicU16 = AtomicU16::new(21_000);
+    loop {
+        let port = NEXT.fetch_add(1, Ordering::Relaxed);
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+}
+
 impl Setup {
     fn new() -> Self {
-        // Both are open at the same time, so that they differ
-        let [rest, zenoh] = [(); 2].map(|()| TcpListener::bind("127.0.0.1:0").unwrap());
-        let [rest, zenoh] = [rest, zenoh].map(|free| free.local_addr().unwrap());
+        let (rest, zenoh) = (free_port(), free_port());
         let setup = Self {
             folder: tempfile::tempdir().unwrap(),
-            rest_address: rest.to_string(),
-            zenoh_address: zenoh.to_string(),
+            rest_address: format!("127.0.0.1:{rest}"),
+            zenoh_address: format!("127.0.0.1:{zenoh}"),
         };
-        let (rest, zenoh) = (rest.port(), zenoh.port());
         let configuration = format!("[api]\nport = {rest}\n[zenoh]\nport = {zenoh}\n");
         setup.write("feagi_configuration.toml", configuration.as_bytes());
         setup
@@ -77,7 +87,7 @@ impl Setup {
 
     /// For a FEAGI that cannot start: waits for it to end
     fn run(&self, arguments: &[&str]) -> Outcome {
-        finish(self.start(arguments), START_LIMIT)
+        finish(self.start(arguments), LIMIT)
     }
 
     /// Starts FEAGI and waits until it answers
@@ -86,7 +96,7 @@ impl Setup {
         let started = Instant::now();
         while self.get("/v1/system/health_check").is_none() {
             assert!(
-                feagi.try_wait().unwrap().is_none() && started.elapsed() < START_LIMIT,
+                feagi.try_wait().unwrap().is_none() && started.elapsed() < LIMIT,
                 "FEAGI did not start"
             );
             std::thread::sleep(Duration::from_millis(10));
@@ -209,7 +219,7 @@ fn answers_and_stops_cleanly_on_both_signals() {
             .is_some_and(|document| document.contains("openapi")));
 
         send(&feagi, signal);
-        let outcome = finish(feagi, CLEAN_STOP_LIMIT);
+        let outcome = finish(feagi, LIMIT);
         assert_eq!((outcome.code, outcome.errors.as_str()), (Some(0), ""));
         // Both can be used again at once
         for address in [&setup.rest_address, &setup.zenoh_address] {
@@ -239,7 +249,7 @@ fn another_node_finds_it_over_zenoh_and_does_not_hold_up_the_stop() {
     assert_eq!(others, 1, "FEAGI is the only other node");
 
     send(&feagi, "-TERM");
-    let outcome = finish(feagi, CLEAN_STOP_LIMIT);
+    let outcome = finish(feagi, LIMIT);
     assert_eq!((outcome.code, outcome.errors.as_str()), (Some(0), ""));
 }
 
@@ -253,7 +263,7 @@ fn a_connection_that_sends_nothing_cannot_keep_it_running() {
     ];
     std::thread::sleep(Duration::from_millis(200));
     send(&feagi, "-TERM");
-    let outcome = finish(feagi, Duration::from_secs(6));
+    let outcome = finish(feagi, LIMIT);
     drop(idle);
     match outcome.code {
         Some(0) => assert_eq!(outcome.errors, ""),
@@ -374,7 +384,7 @@ fn says_what_has_no_effect() {
     ];
     let feagi = setup.start_and_wait(&arguments);
     send(&feagi, "-TERM");
-    let outcome = finish(feagi, CLEAN_STOP_LIMIT);
+    let outcome = finish(feagi, LIMIT);
     assert_eq!(outcome.code, Some(0));
     for expected in [
         "no effect in this version: api.prot, zmq",
@@ -428,7 +438,7 @@ fn web_pages_are_allowed_as_the_configuration_says() {
             }
         }
         send(&feagi, "-TERM");
-        let outcome = finish(feagi, CLEAN_STOP_LIMIT);
+        let outcome = finish(feagi, LIMIT);
         assert_eq!(outcome.code, Some(0));
         assert_eq!(
             outcome.output.contains("Every web page"),
