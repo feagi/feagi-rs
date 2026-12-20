@@ -434,4 +434,17 @@ mod tests {
             );
         }
     }
+
+    /// The file promises that leaving a setting out gives the value shown, and shows nothing without effect
+    #[test]
+    fn the_configuration_file_of_this_repository_shows_every_default() {
+        let text = include_str!("../feagi_configuration.toml");
+        let shown = load(text, &[]).expect("the file is valid");
+        assert!(shown.settings_without_effect.is_empty());
+        let default = load("", &[]).expect("an empty file is valid");
+        assert_eq!(
+            format!("{:?}", shown.configuration),
+            format!("{:?}", default.configuration)
+        );
+    }
 }
