@@ -22,7 +22,3 @@ web_page_access = "this-computer"
 # It has no login: whoever reaches this address can watch the brain.
 bind_host = "127.0.0.1"  # Where FEAGI listens. 0.0.0.0 lets other computers connect
 port = 7446              # 1024 to 65535. Brain Visualizer looks for this port unless it is told otherwise
-
-[neural]
-# Seconds between two bursts when FEAGI starts without a genome. A genome brings its own rate.
-burst_engine_timestep = 0.1

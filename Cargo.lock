@@ -943,6 +943,8 @@ dependencies = [
  "feagi-interop",
  "feagi-migrator",
  "feagi-pns",
+ "heapless 0.9.3",
+ "postcard",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -988,6 +990,7 @@ dependencies = [
  "crc32fast",
  "feagi-basis",
  "feagi-connectome",
+ "feagi-io-units",
  "half",
  "heapless 0.9.3",
  "paste",
@@ -1015,6 +1018,14 @@ dependencies = [
  "thingbuf",
  "thiserror 2.0.21",
  "zenoh",
+]
+
+[[package]]
+name = "feagi-io-units"
+version = "0.1.1"
+dependencies = [
+ "feagi-basis",
+ "serde",
 ]
 
 [[package]]
@@ -1068,13 +1079,12 @@ name = "feagi-pns"
 version = "0.1.1"
 dependencies = [
  "feagi-basis",
- "feagi-genome",
  "feagi-interop",
+ "feagi-io-units",
  "heapless 0.9.3",
+ "postcard",
  "serde",
- "serde_json",
  "thiserror 2.0.21",
- "zenoh",
 ]
 
 [[package]]
@@ -1939,6 +1949,7 @@ dependencies = [
  "feagi-connectome",
  "feagi-evolutionary",
  "feagi-genome",
+ "feagi-io-units",
  "serde",
  "serde_json",
  "sha2",

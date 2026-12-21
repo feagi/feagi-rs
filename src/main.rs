@@ -16,7 +16,6 @@ use crate::brain_server::{Addresses, BrainServer};
 use crate::configuration::LoadedConfiguration;
 use crate::error::FeagiError;
 use crate::options::Options;
-use feagi_core::feagi_basis::target_frequency::TargetFrequency;
 use feagi_interop::transport::rest::server::web_page_access::WebPageAccess;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -67,13 +66,6 @@ fn run(options: &Options) -> Result<(), FeagiError> {
     if matches!(web_page_access, WebPageAccess::EveryPage) {
         warn!("Every web page open on a computer that reaches FEAGI can read and change the brain (api.web_page_access)");
     }
-    let burst_frequency = TargetFrequency::new_from_time_between_ticks(
-        loaded.configuration.neural.burst_engine_timestep,
-    )
-    .map_err(|error| FeagiError::SettingInvalid {
-        setting: "neural.burst_engine_timestep",
-        reason: error.to_string(),
-    })?;
 
     // Before the genome, as that can take long and a taken port is known at once
     let addresses = Addresses::find_free(
@@ -83,8 +75,8 @@ fn run(options: &Options) -> Result<(), FeagiError> {
     let genome = match &options.genome {
         Some(path) => genome::open(path)?,
         None => {
-            info!("No genome given, so FEAGI starts with an empty brain");
-            genome::empty(burst_frequency)
+            info!("No genome given, so FEAGI starts with the barebones genome");
+            genome::barebones()
         }
     };
 

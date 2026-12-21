@@ -281,7 +281,6 @@ fn wrong_files_give_one_error() {
     let text = path("text.genome", b"hello");
     let json = path("brain.json", b"{}");
     let broken = path("broken.toml", b"[api]\nport = \"abc\"\n");
-    let rate = path("rate.toml", b"[neural]\nburst_engine_timestep = 0.0\n");
 
     assert_one_error(
         &setup.run(&["--genome", "missing.genome"]),
@@ -312,12 +311,6 @@ fn wrong_files_give_one_error() {
         &setup.run(&["--config", &broken]),
         1,
         "line 2 (`port = \"abc\"`)",
-    );
-    // Reported before the ports are looked at, as this file leaves them at their defaults
-    assert_one_error(
-        &setup.run(&["--config", &rate]),
-        1,
-        "neural.burst_engine_timestep is not valid",
     );
 }
 
@@ -372,7 +365,7 @@ fn says_what_has_no_effect() {
     let port = port_of(&setup.rest_address);
     let zenoh = port_of(&setup.zenoh_address);
     let configuration =
-        format!("[api]\nport = 9000\nprot = 1\n[zenoh]\nport = {zenoh}\n[zmq]\nenabled = true\n");
+        format!("[api]\nport = 9000\nprot = 1\n[zenoh]\nport = {zenoh}\n[zmq]\nenabled = true\n[neural]\nburst_engine_timestep = 0.0\n");
     let configuration = setup.write("other.toml", configuration.as_bytes());
     let arguments = [
         "--config",
@@ -383,13 +376,22 @@ fn says_what_has_no_effect() {
         "50",
     ];
     let feagi = setup.start_and_wait(&arguments);
+    let areas = setup.get("/v1/cortical_area/cortical_area_name_list");
+    let timestep = setup.get("/v1/burst_engine/simulation_timestep");
     send(&feagi, "-TERM");
     let outcome = finish(feagi, LIMIT);
     assert_eq!(outcome.code, Some(0));
+    // The barebones genome, at its own 40 Hz
+    let areas = areas.expect("areas are answered");
+    assert!(areas.contains("Power") && !areas.contains(','), "{areas}");
+    assert_eq!(
+        timestep.as_deref(),
+        Some(r#"{"simulation_timestep":0.025}"#)
+    );
     for expected in [
-        "no effect in this version: api.prot, zmq",
+        "no effect in this version: api.prot, neural, zmq",
         "--burst-hz has no effect",
-        "starts with an empty brain",
+        "starts with the barebones genome",
     ] {
         assert!(
             outcome.output.contains(expected),

@@ -32,7 +32,7 @@ The program is `target/release/feagi`.
 ## Run
 
 ```bash
-feagi                                   # An empty brain
+feagi                                   # The barebones genome: Power, and nothing else
 feagi --genome brain.genome             # With a genome
 feagi --config my_configuration.toml    # With another configuration file
 ```
@@ -53,7 +53,7 @@ Stop it with Ctrl+C.
 | Option | Meaning |
 |---|---|
 | `-f`, `--config <FILE>` | The configuration file |
-| `-g`, `--genome <FILE>` | The genome to start with |
+| `-g`, `--genome <FILE>` | The genome to start with. Without it, FEAGI starts with the barebones genome |
 | `--api-port <PORT>` | Another port for the REST API |
 | `-v`, `--verbose`, or `--debug-all` | Also log debug messages of all FEAGI crates |
 | `--debug <CRATE>` | Also log debug messages of one crate. Can be repeated |
@@ -67,7 +67,7 @@ and all `--npu-trace` options are refused with the reason. `--burst-hz` has no e
 
 A genome file ends in `.genome`. FEAGI opens two kinds:
 
-- **Files of the new core.**
+- **Files of the new core.** One without any cortical area is refused.
 - **Files of the released FEAGI.** They are converted each time FEAGI starts, and the file itself is never changed. What
   the new core can't do yet is left out, and the log says what and why.
 
@@ -129,6 +129,13 @@ The tests in `tests/` run the real program, each on its own ports.
 
 `cargo build --no-default-features` leaves out opening genomes of the released FEAGI, and with it the old crates that do
 it.
+
+`genomes/barebones.genome` is part of the program. A test fails when the core writes genome files in another way than
+when it was made. Make it again from the folder of `feagi-core`:
+
+```bash
+cargo run --example migrate_genome --features legacy-genomes -- ../feagi-rs/genomes/barebones_genome.json --out ../feagi-rs/genomes/barebones.genome
+```
 
 ## License
 

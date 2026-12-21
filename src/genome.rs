@@ -2,10 +2,7 @@
 
 use crate::error::FeagiError;
 use feagi_connectome::connectome_basis::quantization_levels::FeagiIndexQuantizationLegacy;
-use feagi_core::feagi_basis::target_frequency::TargetFrequency;
-use feagi_genome::data::containers::GenomeObjectMetadata;
 use feagi_genome::data::genomes::file::GENOME_FILE_MARKER;
-use feagi_genome::data::genomes::genome_builder::{BrainRegionIDBuilder, GenomeBuilder};
 use feagi_genome::data::genomes::storage::GenomeStorageLiteOrFull;
 use std::path::Path;
 use tracing::info;
@@ -17,8 +14,9 @@ pub type Genome = GenomeStorageLiteOrFull<FeagiIndexQuantizationLegacy>;
 
 const FILE_EXTENSION: &str = "genome";
 
-/// The name of the one region of an empty brain, as in the old FEAGI
-const ROOT_REGION_NAME: &str = "Root Brain Region";
+/// Converted from `barebones_genome.json`, the barebones genome of the released FEAGI. In the program as a file of
+/// the new core, so that a build that can't convert old genomes has it too
+const BAREBONES_GENOME: &[u8] = include_bytes!("../genomes/barebones.genome");
 
 /// Reads a genome file. One without the marker of the new core is taken for a genome of the old FEAGI
 pub fn open(path: &Path) -> Result<Genome, FeagiError> {
@@ -43,18 +41,9 @@ pub fn open(path: &Path) -> Result<Genome, FeagiError> {
     Ok(genome)
 }
 
-/// A genome with nothing but the root region, for a FEAGI started without a genome
-pub fn empty(burst_frequency: TargetFrequency) -> Genome {
-    let root_region = GenomeObjectMetadata {
-        name: ROOT_REGION_NAME.to_string(),
-        description: String::new(),
-    };
-    let builder = GenomeBuilder::init_void(
-        root_region,
-        burst_frequency,
-        BrainRegionIDBuilder::default(),
-    );
-    Genome::Lite(builder.export_as_storage_genome_lite())
+/// The barebones genome, for a FEAGI started without a genome: Power and nothing else
+pub fn barebones() -> Genome {
+    Genome::from_file_bytes(BAREBONES_GENOME).expect("the tests open the genome in the program")
 }
 
 /// Converts a genome of the old FEAGI and tells the user what could not be converted. The file stays as it is
@@ -87,4 +76,40 @@ fn convert(path: &Path, bytes: &[u8]) -> Result<Genome, FeagiError> {
 #[cfg(not(feature = "legacy-genomes"))]
 fn convert(path: &Path, _bytes: &[u8]) -> Result<Genome, FeagiError> {
     Err(FeagiError::LegacyGenomeNotSupported(path.to_path_buf()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_barebones_genome_has_only_power() {
+        let Genome::Lite(genome) = barebones() else {
+            panic!("genome files hold no connectome")
+        };
+        let areas = genome.get_cortical_areas();
+        assert_eq!(areas.len(), 1);
+        assert_eq!(
+            areas.keys().map(|id| id.to_bytes()).collect::<Vec<_>>(),
+            [*b"___power"]
+        );
+    }
+
+    /// Fails when the core writes genome files in another way than when the file was made. The README says how to
+    /// make it again
+    #[cfg(feature = "legacy-genomes")]
+    #[test]
+    fn the_barebones_genome_is_the_one_of_the_released_feagi() {
+        let old = include_bytes!("../genomes/barebones_genome.json");
+        let migrated =
+            feagi_migrator::migrate_genome(old).expect("the old genome can be converted");
+        let bytes = migrated
+            .genome
+            .to_file_bytes()
+            .expect("the genome can be saved");
+        assert!(
+            bytes == BAREBONES_GENOME,
+            "genomes/barebones.genome is out of date"
+        );
+    }
 }

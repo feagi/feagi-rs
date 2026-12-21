@@ -51,7 +51,6 @@ const VARIABLES_WITHOUT_EFFECT: [&str; 24] = [
 pub struct Configuration {
     pub api: Api,
     pub zenoh: Zenoh,
-    pub neural: Neural,
 }
 
 /// The REST server
@@ -134,21 +133,6 @@ impl Default for Zenoh {
         Self {
             bind_host: "127.0.0.1".to_string(),
             port: 7446, // Where Brain Visualizer looks if it is not told otherwise
-        }
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(default)]
-pub struct Neural {
-    /// Seconds between two bursts of a brain that is started without a genome
-    pub burst_engine_timestep: f64,
-}
-
-impl Default for Neural {
-    fn default() -> Self {
-        Self {
-            burst_engine_timestep: 0.1,
         }
     }
 }
@@ -313,10 +297,9 @@ mod tests {
     fn settings_that_are_left_out_keep_their_defaults() {
         let loaded =
             load("[api]\nport = 9000\n[zenoh]\nport = 9001\n", &[]).expect("the file is valid");
-        let Configuration { api, zenoh, neural } = loaded.configuration;
+        let Configuration { api, zenoh } = loaded.configuration;
         assert_eq!((api.bind_host.as_str(), api.port), ("127.0.0.1", 9000));
         assert_eq!((zenoh.bind_host.as_str(), zenoh.port), ("127.0.0.1", 9001));
-        assert_eq!(neural.burst_engine_timestep, 0.1);
         assert_eq!(Zenoh::default().port, 7446);
         assert!(loaded.settings_without_effect.is_empty());
     }
