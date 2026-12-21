@@ -383,7 +383,10 @@ fn says_what_has_no_effect() {
     assert_eq!(outcome.code, Some(0));
     // The barebones genome, at its own 40 Hz
     let areas = areas.expect("areas are answered");
-    assert!(areas.contains("Power") && !areas.contains(','), "{areas}");
+    assert!(
+        areas.contains("Power") && areas.contains("Brain_Death") && areas.matches(',').count() == 1,
+        "{areas}"
+    );
     assert_eq!(
         timestep.as_deref(),
         Some(r#"{"simulation_timestep":0.025}"#)

@@ -41,7 +41,7 @@ pub fn open(path: &Path) -> Result<Genome, FeagiError> {
     Ok(genome)
 }
 
-/// The barebones genome, for a FEAGI started without a genome: Power and nothing else
+/// The barebones genome, for a FEAGI started without a genome: Power and Death, and nothing else
 pub fn barebones() -> Genome {
     Genome::from_file_bytes(BAREBONES_GENOME).expect("the tests open the genome in the program")
 }
@@ -83,16 +83,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_barebones_genome_has_only_power() {
+    fn the_barebones_genome_has_only_power_and_death() {
         let Genome::Lite(genome) = barebones() else {
             panic!("genome files hold no connectome")
         };
         let areas = genome.get_cortical_areas();
-        assert_eq!(areas.len(), 1);
-        assert_eq!(
-            areas.keys().map(|id| id.to_bytes()).collect::<Vec<_>>(),
-            [*b"___power"]
-        );
+        let mut ids = areas.keys().map(|id| id.to_bytes()).collect::<Vec<_>>();
+        ids.sort_unstable();
+        assert_eq!(ids, [*b"___death", *b"___power"]);
     }
 
     /// Fails when the core writes genome files in another way than when the file was made. The README says how to

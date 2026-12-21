@@ -32,7 +32,7 @@ The program is `target/release/feagi`.
 ## Run
 
 ```bash
-feagi                                   # The barebones genome: Power, and nothing else
+feagi                                   # The barebones genome: Power and Death, and nothing else
 feagi --genome brain.genome             # With a genome
 feagi --config my_configuration.toml    # With another configuration file
 ```
