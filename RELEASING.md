@@ -4,7 +4,7 @@
 
 This repository automatically builds and publishes FEAGI binaries for all platforms when you create a version tag.
 
-**Dependencies:** `feagi-core` crates are pulled from [crates.io](https://crates.io) (see `Cargo.toml` / `Cargo.lock`). CI verifies locked metadata resolves only registry sources for `feagi-*` dependencies. For local path overrides, use `scripts/switch-feagi-core-source.sh local` (see `.cargo/config.toml.example`).
+**Dependencies:** This branch builds against the source of `feagi-core` in the folder beside it, because the new core is not on crates.io yet. Until it is, no release can be made from this branch: the release workflow stops when a `feagi-*` crate does not come from [crates.io](https://crates.io).
 
 ---
 
@@ -208,7 +208,7 @@ File: `.github/workflows/release.yml`
 
 This repository automatically builds and publishes FEAGI binaries for all platforms when you create a version tag.
 
-**Dependencies:** `feagi-core` crates are pulled from [crates.io](https://crates.io) (see `Cargo.toml` / `Cargo.lock`). CI verifies locked metadata resolves only registry sources for `feagi-*` dependencies. For local path overrides, use `scripts/switch-feagi-core-source.sh local` (see `.cargo/config.toml.example`).
+**Dependencies:** This branch builds against the source of `feagi-core` in the folder beside it, because the new core is not on crates.io yet. Until it is, no release can be made from this branch: the release workflow stops when a `feagi-*` crate does not come from [crates.io](https://crates.io).
 
 ---
 

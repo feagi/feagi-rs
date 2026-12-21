@@ -1,172 +1,45 @@
-# FEAGI Utility Scripts
+# FEAGI scripts
 
-This directory contains utility scripts for managing FEAGI server instances.
+## Build and start: `start_feagi`
 
-## Available Scripts
-
-### Cleanup Scripts
-
-#### Mac/Linux: `cleanup_feagi.sh`
-```bash
-./cleanup_feagi.sh                 # Interactive mode (asks permission)
-./cleanup_feagi.sh --yes           # Auto-approve all cleanups
-./cleanup_feagi.sh --force         # Use SIGKILL immediately
-./cleanup_feagi.sh --force --yes   # Force kill with auto-approve
-```
-
-#### Windows: `cleanup_feagi.ps1`
-```powershell
-.\cleanup_feagi.ps1                # Interactive mode (asks permission)
-.\cleanup_feagi.ps1 -Yes           # Auto-approve all cleanups
-.\cleanup_feagi.ps1 -Force         # Immediate termination
-.\cleanup_feagi.ps1 -Force -Yes    # Force kill with auto-approve
-```
-
-**What it does:**
-1. Finds all running FEAGI processes (Rust and Python)
-2. **Asks permission before killing** each group of processes
-3. Checks FEAGI ports (8000, 5555-5564) for occupancy
-4. **Asks permission before killing** port-occupying processes
-5. Verifies all processes terminated and ports released
-
-**Safe defaults:**
-- Uses graceful SIGTERM first (5 second wait)
-- Falls back to SIGKILL only if needed
-- Skips non-FEAGI processes on ports
-- Always asks permission unless `--yes` flag used
-
----
-
-### Quick Start Scripts
-
-#### Mac/Linux: `start_feagi.sh`
-```bash
-./start_feagi.sh                           # Clean start (interactive cleanup)
-./start_feagi.sh --yes                     # Auto-approve cleanup
-./start_feagi.sh --debug-all               # Start with debug logging
-./start_feagi.sh --genome brain.genome      # Start with genome
-./start_feagi.sh --debug-all --genome brain.genome --yes
-```
-
-#### Windows: `start_feagi.ps1`
-```powershell
-.\start_feagi.ps1                          # Clean start (interactive cleanup)
-.\start_feagi.ps1 -Yes                     # Auto-approve cleanup
-.\start_feagi.ps1 -DebugAll                # Start with debug logging
-.\start_feagi.ps1 -Genome brain.genome      # Start with genome
-.\start_feagi.ps1 -DebugAll -Genome brain.genome -Yes
-```
-
-**What it does:**
-1. Runs cleanup (with user permission)
-2. Builds FEAGI (release mode)
-3. Starts FEAGI with specified options
-
-**Passes through extra arguments:**
-```bash
-./start_feagi.sh --api-port 9000           # Override API port
-./start_feagi.sh --burst-hz 5000           # Override burst frequency
-```
-
----
-
-## Usage Examples
-
-### Daily Development Workflow (Mac/Linux)
+Stops a FEAGI that is still running (it asks first), builds FEAGI and starts it.
 
 ```bash
-# Morning: Start fresh FEAGI
-cd /Users/nadji/code/FEAGI-2.0/feagi/scripts
-./start_feagi.sh --debug-all --yes
-
-# Load genome via Swagger at http://localhost:8000/swagger-ui/
-
-# Evening: Clean shutdown (Ctrl+C), then cleanup stragglers
-./cleanup_feagi.sh --yes
+./start_feagi.sh                                        # Mac/Linux
+./start_feagi.sh --yes                                  # Don't ask
+./start_feagi.sh --yes --debug-all --genome brain.genome
 ```
 
-### Daily Development Workflow (Windows)
+Everything except `--yes` goes to FEAGI. The [README](../README.md#options) lists its options.
 
 ```powershell
-# Morning: Start fresh FEAGI
-cd C:\code\FEAGI-2.0\feagi\scripts
-.\start_feagi.ps1 -DebugAll -Yes
-
-# Load genome via Swagger at http://localhost:8000/swagger-ui/
-
-# Evening: Clean shutdown (Ctrl+C), then cleanup stragglers
-.\cleanup_feagi.ps1 -Yes
+.\start_feagi.ps1                                       # Windows
+.\start_feagi.ps1 -Yes                                  # Don't ask
+.\start_feagi.ps1 -Yes -DebugAll -Genome brain.genome
+.\start_feagi.ps1 -ExtraArgs "--api-port", "9000"       # Other options of FEAGI
 ```
 
-### CI/CD or Automated Testing
+Without a configuration file of your own, FEAGI starts with the one of this repository.
+
+## Stop: `cleanup_feagi`
+
+Stops every FEAGI that is running. It lists them and asks first. Only programs named exactly `feagi` count. Brain
+Visualizer, Neurorobotics Studio, controllers and builds are never touched.
 
 ```bash
-# Non-interactive cleanup
-./cleanup_feagi.sh --force --yes
-
-# Start with genome for testing
-./start_feagi.sh --genome ../genomes/test.genome --yes
+./cleanup_feagi.sh                                      # Mac/Linux
+./cleanup_feagi.sh --yes                                # Don't ask
+./cleanup_feagi.sh --force                              # End at once, without a clean stop
 ```
 
----
-
-## Port Reference
-
-Scripts check and clean up these ports:
-
-| Port | Purpose | Protocol |
-|------|---------|----------|
-| 8000 | HTTP REST API | HTTP |
-| 5555 | ZMQ REQ/REP | ZMQ |
-| 5556 | ZMQ PUB/SUB | ZMQ |
-| 5557 | ZMQ PUSH/PULL | ZMQ |
-| 5558 | Sensory input | ZMQ PULL |
-| 5562 | Visualization (FCL) | ZMQ PUB |
-| 5563 | ZMQ REST (agent reg) | ZMQ REP |
-| 5564 | Motor output | ZMQ PUB |
-
----
-
-## Troubleshooting
-
-### "Cleanup incomplete" error
-
-If cleanup fails, check what's blocking:
-```bash
-# Mac/Linux
-lsof -i :8000
-lsof -i :5563
-
-# Windows
-Get-NetTCPConnection -LocalPort 8000
-Get-NetTCPConnection -LocalPort 5563
+```powershell
+.\cleanup_feagi.ps1                                     # Windows
+.\cleanup_feagi.ps1 -Yes                                # Don't ask
 ```
 
-Then either:
-1. Manually kill: `kill -9 <PID>` (Mac/Linux) or `Stop-Process -Id <PID> -Force` (Windows)
-2. Run cleanup with force: `./cleanup_feagi.sh --force --yes`
+On Windows, FEAGI is always ended without a clean stop. For a clean one, press Ctrl+C where it runs.
 
-### Permission denied
+## Free disk space: `clean-rust-build.sh`
 
-```bash
-# Mac/Linux
-chmod +x cleanup_feagi.sh
-chmod +x start_feagi.sh
-
-# Windows: Run as Administrator or adjust execution policy
-Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-```
-
----
-
-## Safety Features
-
-✅ **Interactive permission prompts** - won't kill processes without asking  
-✅ **Graceful shutdown first** - tries SIGTERM before SIGKILL  
-✅ **Non-FEAGI process detection** - skips unrelated processes  
-✅ **Clear status reporting** - shows what was cleaned up  
-✅ **Platform-specific implementations** - proper for each OS  
-
-**Use `--yes` flag only when you're sure you want to kill all FEAGI processes!**
-
-
+Removes old build files from `target/`. `./clean-rust-build.sh --help` shows its options. Stop FEAGI first if it runs
+from that folder.

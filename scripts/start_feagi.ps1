@@ -1,10 +1,11 @@
 # Copyright 2025 Neuraville Inc.
 # Licensed under the Apache License, Version 2.0
 #
-# FEAGI Quick Start Script (Windows PowerShell)
-# 
-# This script cleans up old instances and starts a fresh FEAGI server
-# Usage: .\start_feagi.ps1 [-DebugAll] [-Genome <path>] [-Yes]
+# Ends a FEAGI that is still running, then builds and starts FEAGI (Windows PowerShell)
+#
+# Usage: .\start_feagi.ps1 [-DebugAll] [-Genome <path>] [-Yes] [-ExtraArgs <options of feagi>]
+#   -Yes  End a running FEAGI without asking
+# Example: .\start_feagi.ps1 -Yes -Genome brain.genome -ExtraArgs "--api-port", "9000"
 
 param(
     [switch]$DebugAll,
@@ -16,78 +17,32 @@ param(
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
 
-Write-Host "╔═══════════════════════════════════════════════════════════════════╗" -ForegroundColor Cyan
-Write-Host "║                    FEAGI Quick Start                             ║" -ForegroundColor Cyan
-Write-Host "╚═══════════════════════════════════════════════════════════════════╝" -ForegroundColor Cyan
-Write-Host ""
-
-# Step 1: Cleanup
-Write-Host "[Step 1/3] Cleaning up old FEAGI instances..." -ForegroundColor Cyan
-$cleanupScript = Join-Path $ScriptDir "cleanup_feagi.ps1"
-
-if (Test-Path $cleanupScript) {
-    if ($Yes) {
-        & $cleanupScript -Yes
-    } else {
-        & $cleanupScript
-    }
-    
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host "✓ Cleanup complete" -ForegroundColor Green
-    } else {
-        Write-Host "⚠️  Cleanup had warnings, but continuing..." -ForegroundColor Yellow
-    }
-    Write-Host ""
-} else {
-    Write-Host "⚠️  cleanup_feagi.ps1 not found, skipping cleanup" -ForegroundColor Yellow
-    Write-Host ""
+$feagiArgs = @()
+if (-not ($ExtraArgs -match '^(--config|-f)')) {
+    $feagiArgs += @("--config", (Join-Path $ProjectRoot "feagi_configuration.toml"))
 }
-
-# Step 2: Build
-Write-Host "[Step 2/3] Building FEAGI..." -ForegroundColor Cyan
-Set-Location $ProjectRoot
-
-$buildOutput = cargo build --release 2>&1
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "✗ Build failed" -ForegroundColor Red
-    Write-Host $buildOutput -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "✓ Build complete" -ForegroundColor Green
-Write-Host ""
-
-# Step 3: Start FEAGI
-Write-Host "[Step 3/3] Starting FEAGI server..." -ForegroundColor Cyan
-Write-Host ""
-
-# Build command arguments
-$cargoArgs = @("run", "--release", "--", "--config", ".\feagi_configuration.toml")
-
-# Add debug flag if requested
 if ($DebugAll) {
-    $cargoArgs += "--debug-all"
+    $feagiArgs += "--debug-all"
 }
-
-# Add genome if provided
 if ($Genome -ne "") {
-    if (-not (Test-Path $Genome)) {
-        Write-Host "✗ Genome file not found: $Genome" -ForegroundColor Red
-        exit 1
-    }
-    $cargoArgs += @("--genome", $Genome)
+    $feagiArgs += @("--genome", $Genome)
+}
+$feagiArgs += $ExtraArgs
+
+& (Join-Path $ScriptDir "cleanup_feagi.ps1") -Yes:$Yes
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Going on. FEAGI will say so if one of its ports is taken"
 }
 
-# Add any extra arguments
-$cargoArgs += $ExtraArgs
+# In the project, so that its Rust version is used. FEAGI itself starts where you are
+Push-Location $ProjectRoot
+cargo build --release
+$built = $LASTEXITCODE
+Pop-Location
+if ($built -ne 0) {
+    exit $built
+}
 
-Write-Host "Starting FEAGI with command:" -ForegroundColor Green
-Write-Host "  cargo $($cargoArgs -join ' ')" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Press Ctrl+C to stop FEAGI" -ForegroundColor Yellow
-Write-Host ""
-
-# Execute
-& cargo $cargoArgs
-
-
+$target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $ProjectRoot "target" }
+& (Join-Path $target "release\feagi.exe") @feagiArgs
+exit $LASTEXITCODE
