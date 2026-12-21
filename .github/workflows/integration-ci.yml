@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: feagi/feagi-core
-          ref: integration
+          ref: int2
           path: feagi-core
 
       - name: Name the core's commit
