@@ -43,7 +43,13 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # `nohup` when its terminal closes
 signal-hook = "0.4"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
+# The engine's threads are rayon's, and on Windows their number has to be set
+rayon = "1"
+windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 ctrlc = { version = "3.5", features = ["termination"] }
 
 [dev-dependencies]

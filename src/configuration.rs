@@ -51,6 +51,15 @@ const VARIABLES_WITHOUT_EFFECT: [&str; 24] = [
 pub struct Configuration {
     pub api: Api,
     pub zenoh: Zenoh,
+    pub system: System,
+}
+
+/// What FEAGI may use of the computer
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct System {
+    /// The processor cores, counted from 0. Empty for all of them
+    pub cpu_cores: Vec<usize>,
 }
 
 /// The REST server
@@ -297,7 +306,8 @@ mod tests {
     fn settings_that_are_left_out_keep_their_defaults() {
         let loaded =
             load("[api]\nport = 9000\n[zenoh]\nport = 9001\n", &[]).expect("the file is valid");
-        let Configuration { api, zenoh } = loaded.configuration;
+        let Configuration { api, zenoh, system } = loaded.configuration;
+        assert!(system.cpu_cores.is_empty());
         assert_eq!((api.bind_host.as_str(), api.port), ("127.0.0.1", 9000));
         assert_eq!((zenoh.bind_host.as_str(), zenoh.port), ("127.0.0.1", 9001));
         assert_eq!(Zenoh::default().port, 7446);

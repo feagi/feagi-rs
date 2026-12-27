@@ -6,6 +6,7 @@
 
 mod brain_server;
 mod configuration;
+mod cpu_cores;
 mod error;
 mod genome;
 mod logging;
@@ -61,6 +62,9 @@ fn run(options: &Options) -> Result<(), FeagiError> {
     report(&loaded, options);
     let api = &loaded.configuration.api;
     let zenoh = &loaded.configuration.zenoh;
+
+    // Before anything starts a thread, as a thread gets the cores of the one that starts it
+    cpu_cores::limit_to(&loaded.configuration.system.cpu_cores)?;
 
     let web_page_access = api.web_page_access()?;
     if matches!(web_page_access, WebPageAccess::EveryPage) {
