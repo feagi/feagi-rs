@@ -93,6 +93,9 @@ An environment variable wins over the file, and `--api-port` wins over both.
 that of `[zenoh]`, they can watch the brain and connect an embodiment that sends it sensor data and receives motor data.
 This can also add cortical areas.
 
+Open FEAGI only to a network you trust. Anyone who can reach FEAGI can change the brain or send it false sensor data, and
+so make a connected embodiment move.
+
 ## For programs that start FEAGI
 
 - The log goes to the standard output.
