@@ -1,7 +1,7 @@
 //! Why FEAGI could not start or stop. Every message is one line, as it is shown to the user as it is
 
+use feagi_core::genome::data::genomes::file::GenomeFileLoadError;
 use feagi_core::runtimes::brain_server::designer_brain_server::DesignerBrainServerLaunchError;
-use feagi_genome::data::genomes::file::GenomeFileLoadError;
 use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
@@ -43,7 +43,7 @@ pub enum FeagiError {
     #[error("Cannot open the genome file {}. It is not a genome of the new FEAGI, and as one of the old FEAGI: {error}", .path.display())]
     LegacyGenomeInvalid {
         path: PathBuf,
-        error: feagi_migrator::MigrateError,
+        error: feagi_core::migrator::MigrateError,
     },
     #[cfg(not(feature = "legacy-genomes"))]
     #[error("Cannot open the genome file {}. It is not a genome of the new FEAGI, and this build cannot convert genomes of the old one", .0.display())]

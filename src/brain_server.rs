@@ -1,16 +1,18 @@
 //! Starts and stops the brain server of feagi-core
 
 use crate::error::FeagiError;
-use crate::genome::Genome;
+use crate::genome::{Genome, BAREBONES_GENOME, ESSENTIAL_GENOME};
 use feagi_core::feagi_basis::parallelism::block_on_thread;
 use feagi_core::feagi_basis::parallelism::feagi_worker::feagi_worker_builder::{FeagiWorkerBuilder, WorkerStartError};
 use feagi_core::feagi_basis::parallelism::feagi_worker::worker_internals::worker_spawner_implementation::impl_std::FeagiStdThreadSpawner;
 use feagi_core::runtimes::brain_server::designer_brain_server::{
     DesignerBrainServerLaunchError, DesignerBrainServerWorker, DesignerBrainServerWorkerBuilder,
 };
-use feagi_interop::transport::rest::server::web_page_access::WebPageAccess;
-use feagi_interop::transport::zenoh::zenoh_configuration::ZenohConfigurationBuilder;
+use feagi_core::interop::transport::rest::server::web_page_access::WebPageAccess;
+use feagi_core::runtimes::brain_server::request_network::AdvertisedAddresses;
+use feagi_core::interop::transport::zenoh::zenoh_configuration::ZenohConfigurationBuilder;
 use std::net::{SocketAddr, TcpListener, ToSocketAddrs};
+use std::path::PathBuf;
 
 const REST_API: &str = "the REST API";
 const ZENOH: &str = "Zenoh";
@@ -66,19 +68,30 @@ impl BrainServer {
     pub fn start(
         addresses: Addresses,
         web_page_access: WebPageAccess,
+        advertised_addresses: AdvertisedAddresses,
         genome: Genome,
+        data_folder: Option<PathBuf>,
     ) -> Result<Self, FeagiError> {
         let mut zenoh_configuration = ZenohConfigurationBuilder::new();
         zenoh_configuration.set_ws_server_bind(addresses.zenoh);
-        let builder = DesignerBrainServerWorkerBuilder {
+        let mut builder = DesignerBrainServerWorkerBuilder {
             rest_server_socket: addresses.rest_api,
             rest_web_page_access: web_page_access,
             zenoh_configuration: zenoh_configuration
                 .build()
                 .expect("a websocket server is enabled"),
+            advertised_addresses,
             initial_genome: genome,
             run_seed: RUN_SEED,
+            // As the core's own server: an agent gets the areas the genome lacks. A save without a path goes below
+            // `data_folder`
+            auto_create_missing_cortical_areas: true,
+            data_folder,
+            built_in_genomes: Default::default(),
         };
+        // The genomes that the REST API loads by name. The core does not export the type of this field
+        builder.built_in_genomes.barebones = Some(BAREBONES_GENOME);
+        builder.built_in_genomes.essential = Some(ESSENTIAL_GENOME);
         match builder.build_worker(&FeagiStdThreadSpawner, ()) {
             Ok((worker, ())) => Ok(Self { worker }),
             Err(WorkerStartError::WorkerError(error)) => Err(launch_error(error, addresses)),
@@ -136,7 +149,7 @@ mod tests {
         let taken = TcpListener::bind("127.0.0.1:0").expect("a port is free");
         let address = taken.local_addr().expect("it has an address");
         let error = DesignerBrainServerLaunchError::RestServer(WorkerStartError::WorkerError(
-            feagi_interop::transport::rest::server::error::FeagiRestServerError::FailedToBindToSocket,
+            feagi_core::interop::transport::rest::server::error::FeagiRestServerError::FailedToBindToSocket,
         ));
         let message = launch_error(
             error,

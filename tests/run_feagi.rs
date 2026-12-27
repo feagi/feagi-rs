@@ -7,11 +7,11 @@ use feagi_core::feagi_basis::parallelism::block_on_thread;
 use feagi_core::feagi_basis::parallelism::feagi_worker::feagi_worker_builder::FeagiWorkerBuilder;
 use feagi_core::feagi_basis::parallelism::feagi_worker::worker_internals::worker_spawner_implementation::impl_std::FeagiStdThreadSpawner;
 use feagi_core::feagi_basis::target_frequency::TargetFrequency;
-use feagi_genome::data::genomes::genome_builder::GenomeBuilder;
-use feagi_genome::data::genomes::storage::GenomeStorageLiteOrFull;
-use feagi_interop::node::feagi_node_flags::FeagiNodeFlags;
-use feagi_interop::transport::zenoh::zenoh_configuration::ZenohConfigurationBuilder;
-use feagi_interop::transport::zenoh::zenoh_worker_builder::{ZenohWorkerBuilder, ZenohWorkerRequests};
+use feagi_core::genome::data::genomes::genome_builder::GenomeBuilder;
+use feagi_core::genome::data::genomes::storage::GenomeStorageLiteOrFull;
+use feagi_core::interop::node::feagi_node_flags::FeagiNodeFlags;
+use feagi_core::interop::transport::zenoh::zenoh_configuration::ZenohConfigurationBuilder;
+use feagi_core::interop::transport::zenoh::zenoh_worker_builder::{ZenohWorkerBuilder, ZenohWorkerRequests};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -181,7 +181,7 @@ fn genome_file() -> Vec<u8> {
     let frequency = TargetFrequency::new_from_frequency(30.0).unwrap();
     let genome = GenomeBuilder::init_essentials_genome(frequency).export_as_storage_genome_lite();
     let genome: GenomeStorageLiteOrFull<
-        feagi_connectome::connectome_basis::quantization_levels::FeagiIndexQuantizationLegacy,
+        feagi_core::connectome::quantization_levels::FeagiIndexQuantizationLegacy,
     > = GenomeStorageLiteOrFull::Lite(genome);
     genome.to_file_bytes().unwrap()
 }
@@ -197,6 +197,30 @@ fn assert_one_error(outcome: &Outcome, code: i32, expected: &str) {
         "expected exit code {code} and one error with `{expected}`, got {:?}:\n{errors}",
         outcome.code
     );
+}
+
+/// Studio and the SDKs ask the server which FEAGI they talk to. The program has to say the same at the start
+#[test]
+fn the_program_and_the_server_report_the_same_version() {
+    let setup = Setup::new();
+    let feagi = setup.start_and_wait(&[]);
+    let versions = setup.get("/v1/system/versions").expect("the versions");
+    send(&feagi, "-TERM");
+    finish(feagi, LIMIT);
+    let expected = format!("\"feagi\":\"{}\"", env!("CARGO_PKG_VERSION"));
+    assert!(versions.contains(&expected), "{versions}");
+}
+
+/// The program that reads the output can end first, as a closing Studio does. The stop must still be clean, so
+/// that the brain is saved
+#[test]
+fn stops_cleanly_when_nobody_reads_its_output_any_more() {
+    let setup = Setup::new();
+    let genome = setup.write("brain.genome", &genome_file());
+    let mut feagi = setup.start_and_wait(&["--genome", genome.to_str().unwrap()]);
+    drop((feagi.stdout.take(), feagi.stderr.take()));
+    send(&feagi, "-TERM");
+    assert_eq!(wait(&mut feagi, LIMIT).code(), Some(0));
 }
 
 #[test]
@@ -387,10 +411,7 @@ fn says_what_has_no_effect() {
         areas.contains("Power") && areas.contains("Brain_Death") && areas.matches(',').count() == 1,
         "{areas}"
     );
-    assert_eq!(
-        timestep.as_deref(),
-        Some(r#"{"simulation_timestep":0.025}"#)
-    );
+    assert_eq!(timestep.as_deref(), Some("0.025")); // Sent alone, as FEAGI always did
     for expected in [
         "no effect in this version: api.prot, neural, zmq",
         "--burst-hz has no effect",

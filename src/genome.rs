@@ -1,9 +1,9 @@
 //! The genome FEAGI starts with: a genome file of the new core, one of the old FEAGI, or none
 
 use crate::error::FeagiError;
-use feagi_connectome::connectome_basis::quantization_levels::FeagiIndexQuantizationLegacy;
-use feagi_genome::data::genomes::file::GENOME_FILE_MARKER;
-use feagi_genome::data::genomes::storage::GenomeStorageLiteOrFull;
+use feagi_core::connectome::quantization_levels::FeagiIndexQuantizationLegacy;
+use feagi_core::genome::data::genomes::file::GENOME_FILE_MARKER;
+use feagi_core::genome::data::genomes::storage::GenomeStorageLiteOrFull;
 use std::path::Path;
 use tracing::info;
 #[cfg(feature = "legacy-genomes")]
@@ -16,7 +16,10 @@ const FILE_EXTENSION: &str = "genome";
 
 /// Converted from `barebones_genome.json`, the barebones genome of the released FEAGI. In the program as a file of
 /// the new core, so that a build that can't convert old genomes has it too
-const BAREBONES_GENOME: &[u8] = include_bytes!("../genomes/barebones.genome");
+pub const BAREBONES_GENOME: &[u8] = include_bytes!("../genomes/barebones.genome");
+
+/// Converted from `essential_genome.json`, the essential genome of the released FEAGI, in the same way
+pub const ESSENTIAL_GENOME: &[u8] = include_bytes!("../genomes/essential.genome");
 
 /// Reads a genome file. One without the marker of the new core is taken for a genome of the old FEAGI
 pub fn open(path: &Path) -> Result<Genome, FeagiError> {
@@ -49,11 +52,12 @@ pub fn barebones() -> Genome {
 /// Converts a genome of the old FEAGI and tells the user what could not be converted. The file stays as it is
 #[cfg(feature = "legacy-genomes")]
 fn convert(path: &Path, bytes: &[u8]) -> Result<Genome, FeagiError> {
-    let migrated =
-        feagi_migrator::migrate_genome(bytes).map_err(|error| FeagiError::LegacyGenomeInvalid {
+    let migrated = feagi_core::migrator::migrate_genome(bytes).map_err(|error| {
+        FeagiError::LegacyGenomeInvalid {
             path: path.to_path_buf(),
             error,
-        })?;
+        }
+    })?;
     let report = migrated.report;
     let counts = &report.counts;
     info!(
@@ -100,7 +104,7 @@ mod tests {
     fn the_barebones_genome_is_the_one_of_the_released_feagi() {
         let old = include_bytes!("../genomes/barebones_genome.json");
         let migrated =
-            feagi_migrator::migrate_genome(old).expect("the old genome can be converted");
+            feagi_core::migrator::migrate_genome(old).expect("the old genome can be converted");
         let bytes = migrated
             .genome
             .to_file_bytes()
@@ -108,6 +112,23 @@ mod tests {
         assert!(
             bytes == BAREBONES_GENOME,
             "genomes/barebones.genome is out of date"
+        );
+    }
+
+    /// As the test above, for the genome that is loaded over REST
+    #[cfg(feature = "legacy-genomes")]
+    #[test]
+    fn the_essential_genome_is_the_one_of_the_released_feagi() {
+        let old = include_bytes!("../genomes/essential_genome.json");
+        let migrated =
+            feagi_core::migrator::migrate_genome(old).expect("the old genome can be converted");
+        let bytes = migrated
+            .genome
+            .to_file_bytes()
+            .expect("the genome can be saved");
+        assert!(
+            bytes == ESSENTIAL_GENOME,
+            "genomes/essential.genome is out of date"
         );
     }
 }

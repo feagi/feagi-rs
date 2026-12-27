@@ -1,6 +1,6 @@
 [package]
 name = "feagi-rs"
-version = "0.0.87"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.99"
 authors = ["Neuraville Inc. <feagi@neuraville.com>"]
@@ -18,17 +18,11 @@ path = "src/main.rs"
 [features]
 default = ["legacy-genomes"]
 # Opens genomes of the old FEAGI too, by converting them at the start. Brings in the old genome crates
-legacy-genomes = ["dep:feagi-migrator"]
+legacy-genomes = ["feagi-core/legacy-genomes"]
 
 [dependencies]
-feagi-core = { path = "../feagi-core" }
-
-# TEMPORARY: internal crates of feagi-core, which will never be published. They go away when the root
-# crate re-exports what is used here
-feagi-connectome = { path = "../feagi-core/crates/feagi-connectome", default-features = false } # Only the index size
-feagi-genome = { path = "../feagi-core/crates/feagi-genome" }
-feagi-interop = { path = "../feagi-core/crates/feagi-interop" }
-feagi-migrator = { path = "../feagi-core/crates/feagi-migrator", features = ["legacy-genomes"], optional = true }
+# The only link to the core: its inner crates are reached through it
+feagi-core = { git = "https://github.com/feagi/feagi-core.git", rev = "24b4554487fe272a26cc27962dcd5f657f7de975" }
 
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }

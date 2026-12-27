@@ -46,18 +46,9 @@ jobs:
         with:
           path: feagi-rs
 
-      # Cargo.toml looks for the core in the folder beside this repository. This takes the newest core, so a
-      # run can also fail because the core changed. Cargo.lock is not enforced (`--locked`) for the same
-      # reason: the core can need other packages at any time.
-      - name: Checkout feagi-core
-        uses: actions/checkout@v4
-        with:
-          repository: feagi/feagi-core
-          ref: int2
-          path: feagi-core
-
+      # Cargo.toml pins the core to one commit and Cargo.lock holds it. `--locked` fails the run if the two disagree.
       - name: Name the core's commit
-        run: git -C ../feagi-core log --oneline -1
+        run: grep -A2 '^name = "feagi-core"' Cargo.lock
 
       # The version and its parts are in rust-toolchain.toml
       - name: Install Rust
@@ -74,14 +65,14 @@ jobs:
 
       # Warnings of this repository fail the run. Those of the core are only shown
       - name: Warnings
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Warnings without the converter for old genomes
         if: runner.os == 'Linux'
-        run: cargo clippy --all-targets --no-default-features -- -D warnings
+        run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
 
       - name: Tests
-        run: cargo test --no-fail-fast
+        run: cargo test --locked --no-fail-fast
 
       # The tests that run the program stop it with Unix signals, so they don't exist on Windows
       - name: Start FEAGI

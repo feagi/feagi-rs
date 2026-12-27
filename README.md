@@ -6,22 +6,18 @@ genome, starts the core, writes the log to the console, and stops cleanly.
 
 ## The `integration` branch
 
-This branch runs the rewritten `feagi-core`. Compared with the released FEAGI, these parts wait for the core:
+This branch uses the rewritten `feagi-core`, pinned to one commit of its `int-temp` branch. It is still in development, so
+some features of the released FEAGI are missing.
 
-- Sensors, motors and agents, and with them robots and controllers
-- Plasticity, memory and modulators
-- Connectomes, and loading or saving a genome over the REST API
-
-ZMQ, the old WebSocket streams and shared memory are gone. Zenoh replaces them.
+ZMQ and the old WebSocket streams are gone. Zenoh replaces them.
 
 ## Build
 
 You need [Rust](https://rustup.rs). The right version is installed by itself on the first build (`rust-toolchain.toml`).
 
-The core is not on crates.io yet, so its source must be in a folder beside this one:
+The core is not on crates.io yet, so the first build downloads it from GitHub.
 
 ```bash
-git clone --branch integration https://github.com/feagi/feagi-core.git
 git clone --branch integration https://github.com/feagi/feagi-rs.git
 cd feagi-rs
 cargo build --release
@@ -86,20 +82,23 @@ Files of the released FEAGI still work. The log lists every setting that has no 
 |---|---|
 | `FEAGI_API_HOST` | `bind_host` and `advertised_host` of `[api]` |
 | `FEAGI_API_BIND_HOST`, `FEAGI_API_ADVERTISED_HOST`, `FEAGI_API_PORT` | The setting of the same name |
+| `FEAGI_DATA_DIR` | `system.data_dir`: saved brains go to `cache/.genome` below it, `~/.feagi` if not set |
 | `RUST_LOG` | What to log, as a [filter](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html). Wins over the debug options |
 | `FEAGI_DEBUG` | Crate names separated by commas, or `all`. Like `--debug` |
 
 An environment variable wins over the file, and `--api-port` wins over both.
 
-**Security.** By default only programs on this computer can connect. There is no login. If you set a `bind_host` to
-`0.0.0.0`, everyone who can reach the computer can read and change the brain over the REST API, and watch it over Zenoh.
+**Security.** By default only programs on this computer can connect. There is no login. If you set the `bind_host` of
+`[api]` to `0.0.0.0`, everyone who can reach the computer can read and change the brain over the REST API. If you set
+that of `[zenoh]`, they can watch the brain and connect an embodiment that sends it sensor data and receives motor data.
+This can also add cortical areas.
 
 ## For programs that start FEAGI
 
 - The log goes to the standard output.
 - If FEAGI can't start or ends because of an error, one line that starts with `Error:` goes to the error output.
-- `GET /v1/system/health_check` answers with 200 once FEAGI runs. Its values are fixed for now, so "ready" doesn't mean
-  that a large genome is complete.
+- `GET /v1/system/health_check` answers with 200 once FEAGI runs. `brain_readiness` in the answer is true once the
+  genome is loaded.
 - Ctrl+C and SIGTERM stop FEAGI cleanly, normally in a fraction of a second. After 5 seconds it ends by force.
 
 | Exit code | Meaning |
@@ -130,11 +129,13 @@ The tests in `tests/` run the real program, each on its own ports.
 `cargo build --no-default-features` leaves out opening genomes of the released FEAGI, and with it the old crates that do
 it.
 
-`genomes/barebones.genome` is part of the program. A test fails when the core writes genome files in another way than
-when it was made. Make it again from the folder of `feagi-core`:
+`genomes/barebones.genome` and `genomes/essential.genome` are part of the program. A test fails when the core writes
+genome files in another way than when they were made. To make them again, check out
+`feagi-core` in a folder beside this one, at the commit named in `Cargo.toml`. Then run these from the `feagi-core` folder:
 
 ```bash
 cargo run --example migrate_genome --features legacy-genomes -- ../feagi-rs/genomes/barebones_genome.json --out ../feagi-rs/genomes/barebones.genome
+cargo run --example migrate_genome --features legacy-genomes -- ../feagi-rs/genomes/essential_genome.json --out ../feagi-rs/genomes/essential.genome
 ```
 
 ## License

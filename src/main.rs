@@ -16,7 +16,9 @@ use crate::brain_server::{Addresses, BrainServer};
 use crate::configuration::LoadedConfiguration;
 use crate::error::FeagiError;
 use crate::options::Options;
-use feagi_interop::transport::rest::server::web_page_access::WebPageAccess;
+use feagi_core::interop::transport::rest::server::web_page_access::WebPageAccess;
+use feagi_core::runtimes::brain_server::request_network::{AdvertisedAddress, AdvertisedAddresses};
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
@@ -38,14 +40,14 @@ fn main() -> ExitCode {
     let options = match Options::from_command_line() {
         Ok(options) => options,
         Err(message) => {
-            eprintln!("Error: {message}");
+            logging::error_line(format_args!("Error: {message}"));
             return ExitCode::from(EXIT_CODE_USAGE);
         }
     };
     match run(&options) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("Error: {error}");
+            logging::error_line(format_args!("Error: {error}"));
             ExitCode::FAILURE
         }
     }
@@ -87,7 +89,33 @@ fn run(options: &Options) -> Result<(), FeagiError> {
         let _ = stop_sender.send(Event::StopRequested(name));
     })?;
 
-    let server = BrainServer::start(addresses, web_page_access, genome)?;
+    let data_folder = loaded.configuration.system.data_folder();
+    match &data_folder {
+        Some(folder) => info!(
+            "Brains are saved in {}",
+            folder.join("cache").join(".genome").display()
+        ),
+        None => warn!("No home folder is known, so a brain is saved only to a file you name"),
+    }
+    // What programs that ask are told. The ports are the ones listened on
+    let advertised_addresses = AdvertisedAddresses {
+        rest_api: Some(AdvertisedAddress {
+            host: api.advertised_host.clone(),
+            port: addresses.rest_api.port(),
+        }),
+        zenoh: Some(AdvertisedAddress {
+            host: zenoh.advertised_host.clone(),
+            port: addresses.zenoh.port(),
+        }),
+    };
+
+    let server = BrainServer::start(
+        addresses,
+        web_page_access,
+        advertised_addresses,
+        genome,
+        data_folder,
+    )?;
     info!("FEAGI is running. Press Ctrl+C to stop");
     info!("  REST API:   http://{}", addresses.rest_api);
     info!(
@@ -138,7 +166,9 @@ fn report(loaded: &LoadedConfiguration, options: &Options) {
 
 fn print_banner() {
     let version = format!("Version {} - Apache-2.0 License", env!("CARGO_PKG_VERSION"));
-    println!(
+    // Not `println!`, which panics if nobody reads the output
+    let _ = writeln!(
+        std::io::stdout(),
         r#"
 ╔═══════════════════════════════════════════════════════════════════╗
 ║                                                                   ║

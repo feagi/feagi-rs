@@ -2,7 +2,9 @@
 //! here. Everything else in the file is reported to the user as having none
 
 use crate::error::FeagiError;
-use feagi_interop::transport::rest::server::web_page_access::{WebPageAccess, WebPageOrigins};
+use feagi_core::interop::transport::rest::server::web_page_access::{
+    WebPageAccess, WebPageOrigins,
+};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -18,7 +20,7 @@ const LOWEST_PORT: u16 = 1024;
 const WILDCARD_HOSTS: [&str; 4] = ["0.0.0.0", "::", "[::]", "*"];
 
 /// Variables the old FEAGI read and this one does not
-const VARIABLES_WITHOUT_EFFECT: [&str; 24] = [
+const VARIABLES_WITHOUT_EFFECT: [&str; 23] = [
     "FEAGI_API_WORKERS",
     "FEAGI_API_RELOAD",
     "FEAGI_ZMQ_HOST",
@@ -39,7 +41,6 @@ const VARIABLES_WITHOUT_EFFECT: [&str; 24] = [
     "FEAGI_AGENT_ADVERTISED_HOST",
     "FEAGI_AGENT_DEFAULT_HOST",
     "FEAGI_IO_PLATE_RESERVATION_SCOPE",
-    "FEAGI_DATA_DIR",
     "FEAGI_MAX_CORES",
     "FEAGI_LOG_LEVEL",
     "FEAGI_LOG_RING_BUFFER_CAPACITY",
@@ -51,6 +52,31 @@ const VARIABLES_WITHOUT_EFFECT: [&str; 24] = [
 pub struct Configuration {
     pub api: Api,
     pub zenoh: Zenoh,
+    pub system: System,
+}
+
+/// Where FEAGI keeps its files
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct System {
+    /// As the file or the environment names it. Empty for the default, see [`System::data_folder`]
+    data_dir: PathBuf,
+}
+
+impl System {
+    /// Where saved brains go, below `cache/.genome`: the folder named, else `.feagi` in the home folder, as the old
+    /// FEAGI did. None if neither is known
+    pub fn data_folder(&self) -> Option<PathBuf> {
+        self.data_folder_in(std::env::home_dir())
+    }
+
+    fn data_folder_in(&self, home: Option<PathBuf>) -> Option<PathBuf> {
+        if !self.data_dir.as_os_str().is_empty() {
+            return Some(self.data_dir.clone());
+        }
+        home.filter(|home| !home.as_os_str().is_empty())
+            .map(|home| home.join(".feagi"))
+    }
 }
 
 /// The REST server
@@ -125,6 +151,8 @@ impl Api {
 pub struct Zenoh {
     /// Name or address FEAGI listens on
     pub bind_host: String,
+    /// Name or address other programs reach it at
+    pub advertised_host: String,
     pub port: u16,
 }
 
@@ -132,6 +160,7 @@ impl Default for Zenoh {
     fn default() -> Self {
         Self {
             bind_host: "127.0.0.1".to_string(),
+            advertised_host: "127.0.0.1".to_string(),
             port: 7446, // Where Brain Visualizer looks if it is not told otherwise
         }
     }
@@ -203,6 +232,9 @@ impl Configuration {
                 reason: format!("`{port}` is not a port number"),
             })?;
         }
+        if let Some(folder) = variable("FEAGI_DATA_DIR") {
+            self.system.data_dir = PathBuf::from(folder);
+        }
         Ok(())
     }
 
@@ -217,16 +249,22 @@ impl Configuration {
             ("api.bind_host", &self.api.bind_host),
             ("api.advertised_host", &self.api.advertised_host),
             ("zenoh.bind_host", &self.zenoh.bind_host),
+            ("zenoh.advertised_host", &self.zenoh.advertised_host),
         ] {
             if host.trim().is_empty() {
                 return invalid(setting, "it is empty");
             }
         }
-        if WILDCARD_HOSTS.contains(&self.api.advertised_host.trim()) {
-            return invalid(
-                "api.advertised_host",
-                "other programs cannot connect to a wildcard address",
-            );
+        for (setting, host) in [
+            ("api.advertised_host", &self.api.advertised_host),
+            ("zenoh.advertised_host", &self.zenoh.advertised_host),
+        ] {
+            if WILDCARD_HOSTS.contains(&host.trim()) {
+                return invalid(
+                    setting,
+                    "other programs cannot connect to a wildcard address",
+                );
+            }
         }
         for (setting, port) in [("api.port", self.api.port), ("zenoh.port", self.zenoh.port)] {
             if port < LOWEST_PORT {
@@ -297,7 +335,7 @@ mod tests {
     fn settings_that_are_left_out_keep_their_defaults() {
         let loaded =
             load("[api]\nport = 9000\n[zenoh]\nport = 9001\n", &[]).expect("the file is valid");
-        let Configuration { api, zenoh } = loaded.configuration;
+        let Configuration { api, zenoh, .. } = loaded.configuration;
         assert_eq!((api.bind_host.as_str(), api.port), ("127.0.0.1", 9000));
         assert_eq!((zenoh.bind_host.as_str(), zenoh.port), ("127.0.0.1", 9001));
         assert_eq!(Zenoh::default().port, 7446);
@@ -326,17 +364,35 @@ mod tests {
     }
 
     #[test]
+    fn saved_brains_go_where_the_old_feagi_put_them() {
+        let folder = |text, variables: &[(&str, &str)], home: Option<&str>| {
+            let loaded = load(text, variables).expect("the file is valid");
+            let home = home.map(PathBuf::from);
+            loaded.configuration.system.data_folder_in(home)
+        };
+        let default = Some(PathBuf::from("/home/a/.feagi"));
+        assert_eq!(folder("", &[], Some("/home/a")), default);
+        let empty = "[system]\ndata_dir = \"\"\n";
+        assert_eq!(folder(empty, &[], Some("/home/a")), default);
+        assert_eq!(folder("", &[], None), None);
+        assert_eq!(folder("", &[], Some("")), None);
+        let named = "[system]\ndata_dir = \"/from-the-file\"\n";
+        let from_file = Some(PathBuf::from("/from-the-file"));
+        assert_eq!(folder(named, &[], None), from_file);
+        let variables = [("FEAGI_DATA_DIR", "/from-the-environment")];
+        let from_environment = Some(PathBuf::from("/from-the-environment"));
+        assert_eq!(folder(named, &variables, Some("/home/a")), from_environment);
+    }
+
+    #[test]
     fn everything_without_effect_is_reported() {
         let text = "[api]\nworkers = 1\nprot = 9000\n[zmq]\nenabled = true\n[zmq.streams]\n";
-        let loaded = load(
-            text,
-            &[("FEAGI_DATA_DIR", "/data"), ("FEAGI_ENV", "staging")],
-        )
-        .expect("the file is valid");
+        let loaded = load(text, &[("FEAGI_MAX_CORES", "4"), ("FEAGI_ENV", "staging")])
+            .expect("the file is valid");
         let mut settings = loaded.settings_without_effect;
         settings.sort();
         assert_eq!(settings, ["api.prot", "api.workers", "zmq"]);
-        assert_eq!(loaded.variables_without_effect, ["FEAGI_DATA_DIR"]);
+        assert_eq!(loaded.variables_without_effect, ["FEAGI_MAX_CORES"]);
     }
 
     #[test]
@@ -350,6 +406,10 @@ mod tests {
             (
                 "[api]\nadvertised_host = \"0.0.0.0\"\n",
                 "api.advertised_host",
+            ),
+            (
+                "[zenoh]\nadvertised_host = \"0.0.0.0\"\n",
+                "zenoh.advertised_host",
             ),
             ("[api\n", "line 1 (`[api`)"),
             (

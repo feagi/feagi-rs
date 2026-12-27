@@ -4,7 +4,7 @@
 
 use crate::error::FeagiError;
 use crate::options::Options;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
@@ -33,6 +33,8 @@ pub fn start(
     tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_target(false)
+        // Else a line that can't be written is reported with `eprintln!`, which panics when nobody reads any more
+        .log_internal_errors(false)
         .with_ansi(std::io::stdout().is_terminal())
         .init();
     if rust_log.is_some() && debug_filter != DEFAULT_FILTER {
@@ -43,10 +45,18 @@ pub fn start(
     // of its threads would leave a FEAGI that answers but does nothing
     std::panic::set_hook(Box::new(|panic| {
         let message = panic.to_string().replace('\n', " ");
-        eprintln!("Error: FEAGI ended because of an internal error: {message}");
+        error_line(format_args!(
+            "Error: FEAGI ended because of an internal error: {message}"
+        ));
         std::process::exit(1);
     }));
     Ok(())
+}
+
+/// Writes a line to the standard error. A line that can't be written is lost, as it must never end FEAGI:
+/// `eprintln!` panics once the program that read the output has ended
+pub fn error_line(line: std::fmt::Arguments) {
+    let _ = writeln!(std::io::stderr(), "{line}");
 }
 
 /// The log filter for the debug options. `environment` is the value of `FEAGI_DEBUG`: `all` or crate names,

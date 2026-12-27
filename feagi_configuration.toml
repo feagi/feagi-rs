@@ -19,6 +19,11 @@ web_page_access = "this-computer"
 
 [zenoh]
 # The Zenoh network. Brain Visualizer receives the brain's activity through it.
-# It has no login: whoever reaches this address can watch the brain.
+# It has no login: whoever reaches this address can watch the brain and connect an embodiment that sends it sensor data
+# and receives motor data. This can also add cortical areas.
 bind_host = "127.0.0.1"  # Where FEAGI listens. 0.0.0.0 lets other computers connect
+advertised_host = "127.0.0.1"  # The address other computers use to reach FEAGI, for example 192.168.1.20. 127.0.0.1 works only on this computer. Never use 0.0.0.0
 port = 7446              # 1024 to 65535. Brain Visualizer looks for this port unless it is told otherwise
+
+[system]
+data_dir = ""  # Saved brains go to cache/.genome below this folder. Empty: .feagi in your home folder. Override: FEAGI_DATA_DIR
