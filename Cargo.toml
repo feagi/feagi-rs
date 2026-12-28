@@ -1,6 +1,6 @@
 [package]
 name = "feagi-rs"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 rust-version = "1.99"
 authors = ["Neuraville Inc. <feagi@neuraville.com>"]
@@ -22,7 +22,7 @@ legacy-genomes = ["feagi-core/legacy-genomes"]
 
 [dependencies]
 # The only link to the core: its inner crates are reached through it
-feagi-core = { git = "https://github.com/feagi/feagi-core.git", rev = "335f7439550ab0153aba309a85cabcc6ff0136f9" }
+feagi-core = { package = "feagi", version = "0.1.2", features = ["runtime_feagi_design_server", "old-formats"] }
 
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }

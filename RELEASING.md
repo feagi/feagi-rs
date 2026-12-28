@@ -4,7 +4,7 @@
 
 This repository automatically builds and publishes FEAGI binaries for all platforms when you create a version tag.
 
-**Dependencies:** This branch builds against one pinned commit of `feagi-core` from GitHub, because the new core is not on crates.io yet. Until it is, no release can be made from this branch: the release workflow stops when a `feagi-*` crate does not come from [crates.io](https://crates.io).
+**Dependencies:** This branch builds against the `feagi` crate from [crates.io](https://crates.io). The release workflow stops when a `feagi-*` crate comes from anywhere else.
 
 ---
 
@@ -208,7 +208,7 @@ File: `.github/workflows/release.yml`
 
 This repository automatically builds and publishes FEAGI binaries for all platforms when you create a version tag.
 
-**Dependencies:** This branch builds against one pinned commit of `feagi-core` from GitHub, because the new core is not on crates.io yet. Until it is, no release can be made from this branch: the release workflow stops when a `feagi-*` crate does not come from [crates.io](https://crates.io).
+**Dependencies:** This branch builds against the `feagi` crate from [crates.io](https://crates.io). The release workflow stops when a `feagi-*` crate comes from anywhere else.
 
 ---
 

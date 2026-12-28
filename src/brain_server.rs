@@ -149,7 +149,10 @@ mod tests {
         let taken = TcpListener::bind("127.0.0.1:0").expect("a port is free");
         let address = taken.local_addr().expect("it has an address");
         let error = DesignerBrainServerLaunchError::RestServer(WorkerStartError::WorkerError(
-            feagi_core::interop::transport::rest::server::error::FeagiRestServerError::FailedToBindToSocket,
+            feagi_core::interop::transport::rest::server::error::FeagiRestServerError::FailedToBindToSocket {
+                address,
+                source: std::io::ErrorKind::AddrInUse.into(),
+            },
         ));
         let message = launch_error(
             error,

@@ -48,7 +48,7 @@ jobs:
 
       # Cargo.toml pins the core to one commit and Cargo.lock holds it. `--locked` fails the run if the two disagree.
       - name: Name the core's commit
-        run: grep -A2 '^name = "feagi-core"' Cargo.lock
+        run: grep -A2 '^name = "feagi"$' Cargo.lock
 
       # The version and its parts are in rust-toolchain.toml
       - name: Install Rust
