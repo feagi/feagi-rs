@@ -181,7 +181,7 @@ fn print_banner() {
 ║                                                                   ║
 ║   Framework for Evolutionary Artificial General Intelligence      ║
 ║   {version:<64}║
-║   Copyright 2016-2025 Neuraville Inc.                             ║
+║   Copyright 2016-2026 Neuraville Inc.                             ║
 ║                                                                   ║
 ╚═══════════════════════════════════════════════════════════════════╝
 "#

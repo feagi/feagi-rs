@@ -6,7 +6,7 @@ genome, starts the core, writes the log to the console, and stops cleanly.
 
 ## The `integration` branch
 
-This branch uses the rewritten `feagi-core`, published on crates.io as [`feagi`](https://crates.io/crates/feagi) 0.1.2. It is still in development, so
+This branch uses the rewritten `feagi-core`, published on crates.io as [`feagi`](https://crates.io/crates/feagi) 0.1.3. It is still in development, so
 some features of the released FEAGI are missing.
 
 ZMQ and the old WebSocket streams are gone. Zenoh replaces them.
@@ -134,7 +134,7 @@ it.
 
 `genomes/barebones.genome` and `genomes/essential.genome` are part of the program. A test fails when the core writes
 genome files in another way than when they were made. To make them again, check out
-`feagi-core` in a folder beside this one, at the tag of the version named in `Cargo.toml` (for example `v0.1.2`). Then run these from the `feagi-core` folder:
+`feagi-core` in a folder beside this one, at the tag of the version named in `Cargo.toml` (for example `v0.1.3`). Then run these from the `feagi-core` folder:
 
 ```bash
 cargo run --example migrate_genome --features legacy-genomes -- ../feagi-rs/genomes/barebones_genome.json --out ../feagi-rs/genomes/barebones.genome

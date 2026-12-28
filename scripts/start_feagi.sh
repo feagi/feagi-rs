@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copyright 2025 Neuraville Inc.
+# Copyright 2025-2026 Neuraville Inc.
 # Licensed under the Apache License, Version 2.0
 #
 # Stops a FEAGI that is still running, then builds and starts FEAGI (Mac/Linux)

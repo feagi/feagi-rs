@@ -1,5 +1,5 @@
 # FEAGI configuration
-# Copyright 2016-2025 Neuraville Inc. All Rights Reserved.
+# Copyright 2016-2026 Neuraville Inc. All Rights Reserved.
 #
 # Start FEAGI with it:  feagi --config feagi_configuration.toml
 # Every setting here may be left out. FEAGI then uses the value shown.

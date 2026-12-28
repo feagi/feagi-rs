@@ -861,9 +861,9 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "feagi"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6091615e601422d579ee29f27118f95fb8e3f05874b74e157ae2d2d45e7e9713"
+checksum = "b28b41b243348f1134564fe5c56578e35205005ff94c68b3d76e016c809b6355"
 dependencies = [
  "ahash",
  "base64 0.23.1",
@@ -925,9 +925,9 @@ dependencies = [
 
 [[package]]
 name = "feagi-macros"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5539774c20586ef4af2bca9ccc49af90757fca2f64bf967144395f7e088a2620"
+checksum = "36225a9186688bfc2cf54cab5ecc1c927266ea4b64f2db8dc7a5aef11d5f108d"
 dependencies = [
  "heck",
  "indexmap 2.14.2",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "feagi-rs"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "clap",
  "ctrlc",
