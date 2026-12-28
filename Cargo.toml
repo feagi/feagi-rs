@@ -22,7 +22,7 @@ legacy-genomes = ["feagi-core/legacy-genomes"]
 
 [dependencies]
 # The only link to the core: its inner crates are reached through it
-feagi-core = { git = "https://github.com/feagi/feagi-core.git", rev = "24b4554487fe272a26cc27962dcd5f657f7de975" }
+feagi-core = { git = "https://github.com/feagi/feagi-core.git", rev = "335f7439550ab0153aba309a85cabcc6ff0136f9" }
 
 clap = { version = "4.6", features = ["derive"] }
 serde = { version = "1.0", features = ["derive"] }

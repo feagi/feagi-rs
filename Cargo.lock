@@ -288,7 +288,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 [[package]]
 name = "burst-basis"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "connectome-basis",
  "feagi-basis",
@@ -302,7 +302,7 @@ dependencies = [
 [[package]]
 name = "burst-cpu"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "burst-basis",
  "connectome-basis",
@@ -319,7 +319,7 @@ dependencies = [
 [[package]]
 name = "burst-esp32"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "bump-into",
  "burst-basis",
@@ -478,7 +478,7 @@ dependencies = [
 [[package]]
 name = "connectome-basis"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "feagi-basis",
  "half",
@@ -492,7 +492,7 @@ dependencies = [
 [[package]]
 name = "connectome-burst"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "burst-basis",
  "burst-cpu",
@@ -1009,7 +1009,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 [[package]]
 name = "feagi-agent-loop"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "feagi-basis",
  "feagi-interop",
@@ -1023,7 +1023,7 @@ dependencies = [
 [[package]]
 name = "feagi-basis"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "ahash",
  "base64 0.23.1",
@@ -1046,7 +1046,7 @@ dependencies = [
 [[package]]
 name = "feagi-basis-proc-common"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "feagi-macro-components",
  "heck",
@@ -1058,7 +1058,7 @@ dependencies = [
 [[package]]
 name = "feagi-connectome"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "connectome-basis",
  "connectome-burst",
@@ -1067,7 +1067,7 @@ dependencies = [
 [[package]]
 name = "feagi-core"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "feagi-agent-loop",
  "feagi-basis",
@@ -1119,7 +1119,7 @@ dependencies = [
 [[package]]
 name = "feagi-genome"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "base64 0.23.1",
  "crc32fast",
@@ -1140,7 +1140,7 @@ dependencies = [
 [[package]]
 name = "feagi-interop"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "base64 0.23.1",
  "feagi-basis",
@@ -1158,7 +1158,7 @@ dependencies = [
 [[package]]
 name = "feagi-io-units"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "feagi-basis",
  "heapless 0.9.3",
@@ -1168,7 +1168,7 @@ dependencies = [
 [[package]]
 name = "feagi-macro-components"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "heck",
  "indexmap 2.14.2",
@@ -1180,7 +1180,7 @@ dependencies = [
 [[package]]
 name = "feagi-migrator"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "migrator-legacy-v7",
 ]
@@ -1216,7 +1216,7 @@ dependencies = [
 [[package]]
 name = "feagi-pns"
 version = "0.1.1"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "feagi-basis",
  "feagi-genome",
@@ -2095,7 +2095,7 @@ checksum = "f8ca58f447f06ed17d5fc4043ce1b10dd205e060fb3ce5b979b8ed8e59ff3f79"
 [[package]]
 name = "migrator-legacy-v7"
 version = "0.1.0"
-source = "git+https://github.com/feagi/feagi-core.git?rev=24b4554487fe272a26cc27962dcd5f657f7de975#24b4554487fe272a26cc27962dcd5f657f7de975"
+source = "git+https://github.com/feagi/feagi-core.git?rev=335f7439550ab0153aba309a85cabcc6ff0136f9#335f7439550ab0153aba309a85cabcc6ff0136f9"
 dependencies = [
  "base64 0.23.1",
  "feagi-basis",
