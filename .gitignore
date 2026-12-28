@@ -24,7 +24,7 @@ feagi.log
 
 # Configuration overrides (keep the template)
 # feagi_configuration.toml should come from parent directory
-# Local crates.io patch. Copy from .cargo/config.toml.example. Do not commit.
+# Your own Cargo settings. Do not commit.
 /.cargo/config.toml
 
 # Test artifacts

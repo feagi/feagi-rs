@@ -1,0 +1,121 @@
+# Copyright 2025-2026 Neuraville Inc.
+# SPDX-License-Identifier: Apache-2.0
+
+# Checks for the `integration` branch, which runs the new feagi-core.
+#
+# build-and-push-binaries.yml makes the releases. It does not run for a push to this branch.
+# macOS is not checked here: build-and-push-binaries.yml does that when a release is published.
+
+name: Integration CI
+
+on:
+  push:
+    branches: [integration]
+  pull_request:
+    branches: [integration]
+
+# A newer push replaces the run of an older one on the same branch or pull request.
+concurrency:
+  group: integration-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    shell: bash
+    working-directory: feagi-rs
+
+jobs:
+  warnings:
+    name: Warnings (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # Each system is reported, also when another one fails
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: feagi-rs
+
+      # Cargo.toml pins the core to one commit and Cargo.lock holds it. `--locked` fails the run if the two disagree.
+      - name: Name the core's commit
+        run: grep -A2 '^name = "feagi"$' Cargo.lock
+
+      # The version and its parts are in rust-toolchain.toml
+      - name: Install Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: feagi-rs
+          # Each job has its own cache, kept also when a check fails
+          cache-on-failure: true
+
+      - name: Formatting
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+
+      # Warnings of this repository fail the run. Those of the core are only shown
+      - name: Warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Warnings without the converter for old genomes
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+
+  test:
+    name: Build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      # Each system is reported, also when another one fails
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: feagi-rs
+
+      # Cargo.toml pins the core to one commit and Cargo.lock holds it. `--locked` fails the run if the two disagree.
+      - name: Name the core's commit
+        run: grep -A2 '^name = "feagi"$' Cargo.lock
+
+      # The version and its parts are in rust-toolchain.toml
+      - name: Install Rust
+        run: rustup toolchain install --no-self-update
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: feagi-rs
+          # Each job has its own cache, kept also when a check fails
+          cache-on-failure: true
+
+      - name: Tests
+        run: cargo test --locked --no-fail-fast
+
+      # The tests that run the program stop it with Unix signals, so they don't exist on Windows
+      - name: Start FEAGI
+        if: runner.os == 'Windows'
+        run: |
+          target/debug/feagi --config feagi_configuration.toml > feagi.log 2>&1 &
+          feagi=$!
+          answer() { curl --silent --show-error --fail --retry 30 --retry-delay 1 --retry-connrefused "http://127.0.0.1:8000$1"; }
+          answer /v1/system/health_check && answer /v1/cortical_area/cortical_area_id_list || { cat feagi.log; exit 1; }
+          cat feagi.log
+          kill "$feagi"
+          wait "$feagi" || true
+          { target/debug/feagi --genome missing.genome 2>&1 || true; } | grep "^Error: Cannot read the genome file missing.genome"
