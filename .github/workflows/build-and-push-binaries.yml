@@ -129,10 +129,38 @@ jobs:
           echo "   Source Branch: ${SOURCE_BRANCH}"
 
   # ============================================================================
+  # macOS checks, only for a published release. The builds wait for them.
+  # A manual run has nothing to check here: the job ends at once on Linux.
+  # ============================================================================
+  test-macos:
+    name: Test on macOS
+    needs: determine-config
+    runs-on: ${{ github.event_name == 'release' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        if: github.event_name == 'release'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.determine-config.outputs.source_branch }}
+
+      - name: Install Rust
+        if: github.event_name == 'release'
+        run: rustup toolchain install --no-self-update
+
+      - name: Warnings
+        if: github.event_name == 'release'
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        if: github.event_name == 'release'
+        run: cargo test --locked --no-fail-fast
+
+  # ============================================================================
   # Linux x86_64 Build Job
   # ============================================================================
   build-linux-x86_64:
-    needs: determine-config
+    needs: [determine-config, test-macos]
     runs-on: ubuntu-latest
     if: github.event_name != 'workflow_dispatch' || inputs.build_linux_x86_64 == true
     steps:
@@ -215,6 +243,10 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu
 
+      - name: Add the target to the pinned toolchain
+        shell: bash
+        run: rustup target add x86_64-unknown-linux-gnu
+
       - name: Cache Rust dependencies
         uses: actions/cache@v4
         with:
@@ -278,7 +310,7 @@ jobs:
   # Linux aarch64 Build Job (using cross-compilation with vendored OpenSSL)
   # ============================================================================
   build-linux-aarch64:
-    needs: determine-config
+    needs: [determine-config, test-macos]
     runs-on: ubuntu-latest
     if: github.event_name != 'workflow_dispatch' || inputs.build_linux_aarch64 == true
     steps:
@@ -361,6 +393,10 @@ jobs:
         with:
           targets: aarch64-unknown-linux-gnu
 
+      - name: Add the target to the pinned toolchain
+        shell: bash
+        run: rustup target add aarch64-unknown-linux-gnu
+
       - name: Install cross-compilation toolchain
         shell: bash
         run: |
@@ -432,7 +468,7 @@ jobs:
   # macOS Intel Build Job
   # ============================================================================
   build-darwin-x86_64:
-    needs: determine-config
+    needs: [determine-config, test-macos]
     runs-on: macos-15
     if: github.event_name != 'workflow_dispatch' || inputs.build_macos_intel == true
     steps:
@@ -515,6 +551,10 @@ jobs:
         with:
           targets: x86_64-apple-darwin
 
+      - name: Add the target to the pinned toolchain
+        shell: bash
+        run: rustup target add x86_64-apple-darwin
+
       - name: Cache Rust dependencies
         uses: actions/cache@v4
         with:
@@ -584,7 +624,7 @@ jobs:
   # macOS Apple Silicon Build Job
   # ============================================================================
   build-darwin-aarch64:
-    needs: determine-config
+    needs: [determine-config, test-macos]
     runs-on: macos-latest
     if: github.event_name != 'workflow_dispatch' || inputs.build_macos_silicon == true
     steps:
@@ -667,6 +707,10 @@ jobs:
         with:
           targets: aarch64-apple-darwin
 
+      - name: Add the target to the pinned toolchain
+        shell: bash
+        run: rustup target add aarch64-apple-darwin
+
       - name: Cache Rust dependencies
         uses: actions/cache@v4
         with:
@@ -736,7 +780,7 @@ jobs:
   # Windows Build Job
   # ============================================================================
   build-windows-x86_64:
-    needs: determine-config
+    needs: [determine-config, test-macos]
     runs-on: windows-latest
     if: github.event_name != 'workflow_dispatch' || inputs.build_windows == true
     steps:
@@ -818,6 +862,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+
+      - name: Add the target to the pinned toolchain
+        shell: bash
+        run: rustup target add x86_64-pc-windows-msvc
 
       - name: Cache Rust dependencies
         uses: actions/cache@v4
